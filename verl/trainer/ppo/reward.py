@@ -75,6 +75,12 @@ def load_reward_manager(config, tokenizer, num_examine, **reward_kwargs):
         from verl.workers.reward_manager import DAPORewardManager
 
         reward_manager_cls = DAPORewardManager
+    elif reward_manager_name == "tapo":
+        from verl.workers.reward_manager import TAPORewardManager
+
+        reward_manager_cls = TAPORewardManager
+        min_token_reward_ratio = config.reward_model.get("min_token_reward_ratio", 0.5)
+        max_token_reward_ratio = config.reward_model.get("max_token_reward_ratio", 1.0)
     else:
         raise NotImplementedError
 
@@ -90,14 +96,24 @@ def load_reward_manager(config, tokenizer, num_examine, **reward_kwargs):
             final_compute_score = partial(_default_compute_score, sandbox_fusion_url=sandbox_url, concurrent_semaphore=_concurrent_semaphore)
         else:
             final_compute_score = _default_compute_score
-
-    return reward_manager_cls(
-        tokenizer=tokenizer,
-        num_examine=num_examine,
-        compute_score=final_compute_score,
-        reward_fn_key=config.data.reward_fn_key,
-        **reward_kwargs,
-    )
+    
+    if reward_manager_name == "tapo":
+        return reward_manager_cls(
+            tokenizer=tokenizer,
+            num_examine=num_examine,
+            compute_score=final_compute_score,
+            reward_fn_key=config.data.reward_fn_key,
+            min_token_reward_ratio=min_token_reward_ratio,
+            max_token_reward_ratio=max_token_reward_ratio,
+        )
+    else:
+        return reward_manager_cls(
+            tokenizer=tokenizer,
+            num_examine=num_examine,
+            compute_score=final_compute_score,
+            reward_fn_key=config.data.reward_fn_key,
+            **reward_kwargs,
+        )
 
 
 def compute_reward(data: DataProto, reward_fn):

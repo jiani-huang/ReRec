@@ -164,6 +164,65 @@ def compute_grpo_outcome_advantage(
 
     return scores, scores
 
+def compute_tapo_outcome_advantage(
+    token_level_rewards: torch.Tensor,
+    response_mask: torch.Tensor,
+    index: np.ndarray,
+    epsilon: float = 1e-6,
+    norm_adv_by_std: bool = True,
+):
+    """
+    Compute advantage for TAPO, using the token-level reward
+    Args:
+        token_level_rewards: `(torch.Tensor)`
+            shape: (bs, response_length)
+        response_mask: `(torch.Tensor)`
+            shape: (bs, response_length)
+        index: (bs,) → group ID per sample
+        epsilon: float for numerical stability
+        norm_adv_by_std: if True, normalize advantage by std within group
+
+    Returns:
+        advantages: (bs, response_length)
+        returns: (bs, response_length)
+    """
+    scores = token_level_rewards
+
+
+    with torch.no_grad():
+        bsz = scores.shape[0]
+        advantages = torch.zeros_like(token_level_rewards)
+        
+        # collect all token rewards for each group
+        group_rewards = defaultdict(list)
+        for i in range(bsz):
+            group_id = index[i]
+            valid_rewards = token_level_rewards[i][response_mask[i]]
+            group_rewards[group_id].extend(valid_rewards.tolist())
+        
+        # compute mean and std for tokens in each group
+        group_stats = {}
+        for group_id, rewards in group_rewards.items():
+            rewards_tensor = torch.tensor(rewards, device=token_level_rewards.device)
+            group_stats[group_id] = {
+                'mean': rewards_tensor.mean(),
+                'std': rewards_tensor.std() + epsilon
+            }
+        
+        # compute advantage for each token
+        for i in range(bsz):
+            group_id = index[i]
+            valid_mask = response_mask[i]
+            stats = group_stats[group_id]
+            
+            # compute advantage
+            if norm_adv_by_std:
+                advantages[i][valid_mask] = (token_level_rewards[i][valid_mask] - stats['mean']) / stats['std']
+            else:
+                advantages[i][valid_mask] = token_level_rewards[i][valid_mask] - stats['mean']
+        
+    
+    return advantages, advantages
 
 def compute_grpo_passk_outcome_advantage(
     token_level_rewards: torch.Tensor,
