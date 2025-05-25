@@ -27,7 +27,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from enum import Enum
 from pprint import pprint
-from typing import Dict, Optional, Type
+from typing import Dict, Optional, Type, List, Any, Tuple
 
 import numpy as np
 import ray
@@ -280,6 +280,187 @@ def _timer(name: str, timing_raw: Dict[str, float]):
         timing_raw[name] = 0
     timing_raw[name] += timer.last
 
+
+@dataclass
+class SampleData:
+    """存储单个样本的所有相关信息"""
+    original_data: Any  # 原始样本数据
+    rewards: List[float] = field(default_factory=list)  # 该样本所有response的rewards
+    extra_infos: List[Dict[str, Any]] = field(default_factory=list)  # 该样本所有response的额外信息
+
+@dataclass
+class EpochCollectedData:
+    """存储一个epoch中收集的所有样本数据及其相关信息"""
+    samples: Dict[int, SampleData]  # key是样本的原始索引，value是该样本的所有信息
+    n_repeats: int  # 每个样本重复生成的次数
+    
+    @classmethod
+    def create_empty(cls, n_repeats):
+        """创建一个空的数据收集器"""
+        return cls(samples={}, n_repeats=n_repeats)
+    
+    def append_batch(self, batch_idx_start: int, sample_data, is_original: bool = True, rewards=None, extra_infos=None):
+        """
+        添加一个batch的数据
+        
+        Args:
+            batch_idx_start: 这个batch中第一个样本的原始索引
+            sample_data: batch中的原始数据
+            is_original: 是否是原始数据（未经过repeat的）
+            rewards: batch中所有response的reward列表
+            extra_infos: batch中所有response的额外信息列表
+        """
+        if is_original:
+            # 处理原始batch数据
+            assert sample_data is not None, "sample_data cannot be None when is_original=True"
+            batch_size = len(sample_data)  # 原始batch大小
+            
+            # 检查索引的连续性
+            if len(self.samples) > 0:
+                max_existing_idx = max(self.samples.keys())
+                assert batch_idx_start == max_existing_idx + 1, \
+                    f"Non-continuous batch index: expected {max_existing_idx + 1}, got {batch_idx_start}"
+            
+            for i in range(batch_size):
+                orig_idx = batch_idx_start + i
+                if orig_idx not in self.samples:
+                    self.samples[orig_idx] = SampleData(original_data=sample_data[i])
+                else:
+                    assert False, f"Sample index {orig_idx} already exists"
+        else:
+            # 处理生成后的数据（rewards和extra_infos）
+            assert rewards is not None or extra_infos is not None, \
+                "At least one of rewards or extra_infos must be provided when is_original=False"
+            
+            if rewards is not None:
+                batch_size = len(rewards) // self.n_repeats
+                # 确保rewards的数量是n_repeats的整数倍
+                assert len(rewards) % self.n_repeats == 0, \
+                    f"Number of rewards ({len(rewards)}) is not divisible by n_repeats ({self.n_repeats})"
+            elif extra_infos is not None:
+                # 假设extra_infos中的第一个列表的长度代表样本数
+                first_key = next(iter(extra_infos.keys()))
+                batch_size = len(extra_infos[first_key]) // self.n_repeats
+                # 确保每个extra_info的长度都相同且是n_repeats的整数倍
+                for k, v in extra_infos.items():
+                    assert len(v) == batch_size * self.n_repeats, \
+                        f"Length mismatch in extra_infos: key {k} has length {len(v)}, " \
+                        f"expected {batch_size * self.n_repeats}"
+            
+            for i in range(batch_size):
+                orig_idx = batch_idx_start + i
+                # 确保对应的原始样本存在
+                assert orig_idx in self.samples, f"Original sample with index {orig_idx} not found"
+                
+                if rewards is not None:
+                    # 收集该样本的所有response的reward
+                    sample_rewards = rewards[i * self.n_repeats:(i + 1) * self.n_repeats]
+                    assert len(sample_rewards) == self.n_repeats, \
+                        f"Expected {self.n_repeats} rewards for sample {orig_idx}, got {len(sample_rewards)}"
+                    self.samples[orig_idx].rewards.extend(sample_rewards)
+                
+                if extra_infos is not None:
+                    # 收集该样本的所有response的额外信息
+                    sample_extra_infos = []
+                    for j in range(self.n_repeats):
+                        response_idx = i * self.n_repeats + j
+                        info = {k: v[response_idx] for k, v in extra_infos.items()}
+                        sample_extra_infos.append(info)
+                    assert len(sample_extra_infos) == self.n_repeats, \
+                        f"Expected {self.n_repeats} extra_infos for sample {orig_idx}, got {len(sample_extra_infos)}"
+                    self.samples[orig_idx].extra_infos.extend(sample_extra_infos)
+
+    def validate_data(self):
+        """验证收集的数据是否完整且正确"""
+        # 检查索引的连续性
+        indices = sorted(self.samples.keys())
+        assert len(indices) > 0, "No samples collected"
+        assert indices[0] == 0, f"First sample index should be 0, got {indices[0]}"
+        assert indices[-1] == len(indices) - 1, \
+            f"Missing samples: expected {len(indices)} samples, got max index {indices[-1]}"
+        
+        # 检查每个样本的rewards和extra_infos数量
+        for idx, sample in self.samples.items():
+            if len(sample.rewards) > 0:
+                assert len(sample.rewards) == self.n_repeats, \
+                    f"Sample {idx} has {len(sample.rewards)} rewards, expected {self.n_repeats}"
+            if len(sample.extra_infos) > 0:
+                assert len(sample.extra_infos) == self.n_repeats, \
+                    f"Sample {idx} has {len(sample.extra_infos)} extra_infos, expected {self.n_repeats}"
+
+
+class CurriculumSample:
+    """用于课程学习的样本信息"""
+    def __init__(self, original_data: Any, difficulty: float, uncertainty: float):
+        self.original_data = original_data
+        self.difficulty = difficulty
+        self.uncertainty = uncertainty
+    
+    @staticmethod
+    def compute_cv(values: List[float]) -> float:
+        """计算变异系数 (Coefficient of Variation)"""
+        if not values:
+            return 0.0
+        values = np.array(values)
+        return np.std(values) / (np.mean(values) + 1e-8)  # 添加小值避免除零
+
+class CurriculumLearningManager:
+    """管理课程学习的样本选择和排序"""
+    def __init__(self, config):
+        self.config = config
+        self.easy_samples: Dict[int, CurriculumSample] = {}  # 存储easy样本
+        
+    def process_samples(self, epoch_data: EpochCollectedData) -> Tuple[List[CurriculumSample], List[int]]:
+        """处理样本，返回训练样本和easy样本的索引"""
+        curriculum_config = self.config.trainer.curriculum_learning
+        difficulty_metric = curriculum_config.difficulty_metric
+        uncertainty_metric = curriculum_config.uncertainty_metric
+        
+        # 收集所有样本的信息
+        all_samples: Dict[int, CurriculumSample] = {}
+        
+        for idx, sample_data in epoch_data.samples.items():
+            # 获取所有response的指标值
+            difficulty_values = []
+            uncertainty_values = []
+            
+            for extra_info in sample_data.extra_infos:
+                if difficulty_metric in extra_info:
+                    # difficulty = 1 - metric
+                    difficulty_values.append(1 - extra_info[difficulty_metric])
+                if uncertainty_metric in extra_info:
+                    uncertainty_values.append(extra_info[uncertainty_metric])
+            
+            # 计算difficulty（取平均值）和uncertainty（计算变异系数）
+            avg_difficulty = np.mean(difficulty_values) if difficulty_values else 1.0
+            uncertainty = CurriculumSample.compute_cv(uncertainty_values)
+            
+            all_samples[idx] = CurriculumSample(
+                original_data=sample_data.original_data,
+                difficulty=avg_difficulty,
+                uncertainty=uncertainty
+            )
+        
+        # 根据阈值划分样本
+        difficulty_threshold = curriculum_config.difficulty_threshold
+        uncertainty_threshold = curriculum_config.uncertainty_threshold
+        
+        train_samples = []
+        easy_indices = []
+        
+        for idx, sample in all_samples.items():
+            if sample.uncertainty < uncertainty_threshold and sample.difficulty < difficulty_threshold:
+                # Easy样本：uncertainty和difficulty都低于阈值
+                easy_indices.append(idx)
+                self.easy_samples[idx] = sample
+            else:
+                # 训练样本：其他所有情况
+                train_samples.append(sample)
+        
+        # 对训练样本进行排序：先按uncertainty降序，再按difficulty升序
+        train_samples.sort(key=lambda x: (-x.uncertainty, x.difficulty))
+        
+        return train_samples, easy_indices
 
 class RayPPOTrainer:
     """
@@ -860,6 +1041,72 @@ class RayPPOTrainer:
         global_balance_stats = log_seqlen_unbalance(seqlen_list=global_seqlen_lst, partitions=global_partition_lst, prefix=logging_prefix)
         metrics.update(global_balance_stats)
 
+    def _reorder_and_rebatch_samples(self, epoch_data: EpochCollectedData):
+        """
+        根据reward和额外信息对epoch中的样本进行重新排序和分批
+        
+        Args:
+            epoch_data: 包含所有样本数据及其相关信息的数据结构
+            
+        Returns:
+            reordered_dataset: 重新排序后的数据集
+        """
+        # 确保curriculum_learning相关配置存在
+        assert hasattr(self.config.trainer, "curriculum_learning"), "Missing curriculum_learning config"
+        assert self.config.trainer.curriculum_learning.enable, "Curriculum learning is not enabled"
+        
+        # 如果是第一次调用，初始化curriculum_learning_manager
+        if not hasattr(self, 'curriculum_learning_manager'):
+            self.curriculum_learning_manager = CurriculumLearningManager(self.config)
+        
+        # 处理样本
+        train_samples, easy_indices = self.curriculum_learning_manager.process_samples(epoch_data)
+        
+        print(f"Curriculum Learning: {len(train_samples)} samples for training, "
+              f"{len(easy_indices)} samples marked as easy")
+        
+        # 从原始数据集中获取数据文件路径
+        # 检查original_data的格式是否符合要求
+        first_sample = train_samples[0].original_data if train_samples else None
+        if first_sample is not None:
+            print(f"Sample data type: {type(first_sample)}")
+            print(f"Sample data keys: {first_sample.keys() if isinstance(first_sample, dict) else 'not a dict'}")
+        
+        # 创建新的数据集
+        from verl.trainer.main_ppo import create_rl_dataset
+        
+        # 构建符合RLHFDataset要求的数据
+        train_data = [sample.original_data for sample in train_samples]
+        
+        # 验证数据格式
+        required_keys = {self.config.data.get("prompt_key", "prompt")}  # 添加其他必需的键
+        if any(not isinstance(data, dict) or not all(key in data for key in required_keys) for data in train_data):
+            raise ValueError("Invalid data format: each sample must be a dictionary with required keys")
+        
+        # 创建新的数据集
+        reordered_dataset = create_rl_dataset(
+            data_paths=train_data,  # 直接传入数据列表
+            data_config=self.config.data,
+            tokenizer=self.tokenizer,
+            processor=self.processor
+        )
+        
+        # 记录课程学习的统计信息
+        curriculum_stats = {
+            "curriculum/train_samples": len(train_samples),
+            "curriculum/easy_samples": len(easy_indices),
+            "curriculum/total_samples": len(train_samples) + len(easy_indices),
+            "curriculum/easy_ratio": len(easy_indices) / (len(train_samples) + len(easy_indices))
+        }
+        print("Curriculum Learning Stats:", curriculum_stats)
+        
+        # 保存easy样本的信息，用于后续可能的重新评估
+        self.curriculum_learning_manager.easy_samples = {
+            idx: epoch_data.samples[idx] for idx in easy_indices
+        }
+        
+        return reordered_dataset
+
     def fit(self):
         """
         The training loop of PPO.
@@ -901,7 +1148,18 @@ class RayPPOTrainer:
         last_val_metrics = None
 
         for epoch in range(self.config.trainer.total_epochs):
+            n_repeats = self.config.actor_rollout_ref.rollout.n
+            epoch_data = EpochCollectedData.create_empty(n_repeats=n_repeats)
+            
+            batch_idx_start = 0  # 追踪当前batch的起始索引
             for batch_dict in self.train_dataloader:
+                # 保存原始batch数据
+                epoch_data.append_batch(
+                    batch_idx_start=batch_idx_start,
+                    sample_data=batch_dict,
+                    is_original=True  # 标记这是原始数据
+                )
+                
                 metrics = {}
                 timing_raw = {}
                 batch: DataProto = DataProto.from_single_dict(batch_dict)
@@ -1009,6 +1267,10 @@ class RayPPOTrainer:
                         if reward_extra_infos_dict:
                             batch.non_tensor_batch.update({k: np.array(v) for k, v in reward_extra_infos_dict.items()})
 
+                        # 收集当前batch的reward和额外信息
+                        batch_rewards = batch.batch["token_level_scores"].max(-1).cpu().tolist()
+
+
                         # compute rewards. apply_kl_penalty if available
                         if self.config.algorithm.use_kl_in_reward:
                             batch, kl_metrics = apply_kl_penalty(batch, kl_ctrl=self.kl_ctrl_in_reward, kl_penalty=self.config.algorithm.kl_penalty)
@@ -1028,6 +1290,14 @@ class RayPPOTrainer:
                             num_repeat=self.config.actor_rollout_ref.rollout.n,
                             norm_adv_by_std_in_grpo=norm_adv_by_std_in_grpo,
                             multi_turn=self.config.actor_rollout_ref.rollout.multi_turn.enable,
+                        )
+                        # 更新该batch中每个样本的rewards和extra_infos
+                        epoch_data.append_batch(
+                            batch_idx_start=batch_idx_start,
+                            sample_data=None,
+                            is_original=False,  # 标记这是生成后的数据
+                            rewards=batch_rewards,
+                            extra_infos=reward_extra_infos_dict
                         )
 
                     # update critic
@@ -1098,3 +1368,29 @@ class RayPPOTrainer:
 
                 progress_bar.update(1)
                 self.global_steps += 1
+                batch_idx_start += len(batch_dict)  # 更新下一个batch的起始索引（使用原始batch大小）
+            
+            # epoch结束后，重新排序和分批样本
+            if epoch < self.config.trainer.total_epochs - 1:  # 不是最后一个epoch
+                print(f"Epoch {epoch} finished. Reordering and rebatching samples...")
+                
+                # 验证收集的数据
+                epoch_data.validate_data()
+                
+                # 使用整合后的数据结构调用重排序函数
+                reordered_dataset = self._reorder_and_rebatch_samples(epoch_data)
+                
+                # 重新创建dataloader
+                from verl.utils.dataset.rl_dataset import collate_fn as default_collate_fn
+                collate_fn = default_collate_fn
+                
+                self.train_dataloader = StatefulDataLoader(
+                    dataset=reordered_dataset,
+                    batch_size=self.config.data.get("gen_batch_size", self.config.data.train_batch_size),
+                    num_workers=self.config.data.get("dataloader_num_workers", 8),
+                    drop_last=True,
+                    collate_fn=collate_fn,
+                    shuffle=False,  # 已经重新排序了，不需要再shuffle
+                )
+                
+                print(f"New dataloader created with {len(self.train_dataloader)} batches")
