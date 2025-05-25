@@ -18,7 +18,7 @@ import torch
 
 from verl import DataProto
 from verl.utils.reward_score import _default_compute_score
-from verl.utils.reward_score import _default_compute_token_score
+
 
 class TAPORewardManager:
     """The reward manager."""
@@ -93,10 +93,10 @@ class TAPORewardManager:
 
             # TAPO Set the reward score for each token of the response
             token_scores = self.compute_token_score(
-                solution_str=response_str,
+                valid_response_ids=valid_response_ids,
                 ground_truth=ground_truth,
                 response_reward=reward,
-                valid_response_length=valid_response_length,
+                tokenizer=self.tokenizer,
                 min_token_reward_ratio=self.min_token_reward_ratio,
                 max_token_reward_ratio=self.max_token_reward_ratio
             )

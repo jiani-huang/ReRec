@@ -98,10 +98,12 @@ def load_reward_manager(config, tokenizer, num_examine, **reward_kwargs):
             final_compute_score = _default_compute_score
     
     if reward_manager_name == "tapo":
+        from verl.utils.reward_score.rec_token import compute_token_score
         return reward_manager_cls(
             tokenizer=tokenizer,
             num_examine=num_examine,
             compute_score=final_compute_score,
+            compute_token_score=compute_token_score,
             reward_fn_key=config.data.reward_fn_key,
             min_token_reward_ratio=min_token_reward_ratio,
             max_token_reward_ratio=max_token_reward_ratio,
