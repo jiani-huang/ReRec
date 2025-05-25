@@ -19,8 +19,8 @@ def visualize_token_scores(response_text, ground_truth, response_reward=1.0, min
     response_ids = tokenizer.encode(response_text, add_special_tokens=False)
     response_tensor = torch.tensor(response_ids)
     
-    # 计算token scores
-    token_scores = compute_token_score(
+    # 计算token scores，同时获取token_positions
+    token_scores, token_positions = compute_token_score(
         valid_response_ids=response_tensor,
         ground_truth=ground_truth,
         response_reward=response_reward,
@@ -32,22 +32,39 @@ def visualize_token_scores(response_text, ground_truth, response_reward=1.0, min
     # 解码每个token
     tokens = [tokenizer.decode([id_]) for id_ in response_ids]
     
-    # 创建图形
-    plt.figure(figsize=(20, 4))
+    # 创建两个子图
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(20, 6), height_ratios=[1, 0.3])
     
-    # 绘制热力图
+    # 在第一个子图中绘制reward热力图
     scores_array = token_scores.numpy().reshape(1, -1)
-    plt.imshow(scores_array, cmap='YlOrRd', aspect='auto')
+    im1 = ax1.imshow(scores_array, cmap='YlOrRd', aspect='auto')
     
-    # 添加token文本标签
-    plt.xticks(range(len(tokens)), tokens, rotation=45, ha='right')
-    plt.yticks([])
+    # 添加token文本标签到第一个子图
+    ax1.set_xticks(range(len(tokens)))
+    ax1.set_xticklabels(tokens, rotation=45, ha='right')
+    ax1.set_yticks([])
     
     # 添加颜色条
-    plt.colorbar(label='Token Reward')
+    plt.colorbar(im1, ax=ax1, label='Token Reward')
     
-    # 设置标题
-    plt.title(f"Token Rewards\nGround Truth: {ground_truth}")
+    # 设置第一个子图的标题
+    ax1.set_title(f"Token Rewards\nGround Truth: {ground_truth}")
+    
+    # 在第二个子图中显示是否为ground truth token
+    gt_mask = torch.zeros_like(response_tensor, dtype=torch.float32)
+    for start_token, end_token in token_positions:
+        gt_mask[start_token:end_token] = 1.0
+    
+    gt_array = gt_mask.numpy().reshape(1, -1)
+    im2 = ax2.imshow(gt_array, cmap='binary', aspect='auto')
+    
+    # 添加token文本标签到第二个子图
+    ax2.set_xticks(range(len(tokens)))
+    ax2.set_xticklabels(tokens, rotation=45, ha='right')
+    ax2.set_yticks([])
+    
+    # 设置第二个子图的标题
+    ax2.set_title("Ground Truth Tokens (Black = GT Token)")
     
     # 调整布局
     plt.tight_layout()
@@ -56,14 +73,16 @@ def visualize_token_scores(response_text, ground_truth, response_reward=1.0, min
     print(f"\n{'='*20} 测试用例 {'='*20}")
     print(f"Response text: {response_text}")
     print(f"Ground truth: {ground_truth}")
+    print(f"Response reward: {response_reward}")
     print("\nToken-level results:")
-    for i, (token, score) in enumerate(zip(tokens, token_scores)):
-        print(f"Token {i:2d}: '{token:10s}' -> Score: {score:.3f}")
+    for i, (token, score, is_gt) in enumerate(zip(tokens, token_scores, gt_mask)):
+        gt_mark = "[GT]" if is_gt else "   "
+        print(f"Token {i:2d}: '{token:10s}' -> Score: {score:.3f} {gt_mark}")
     print("="*50)
     
-    # 显示图形
-    plt.savefig('token_rewards.png')  # 保存图片到文件
-    plt.close()  # 关闭图形，释放内存
+    # 保存图形
+    plt.savefig('token_rewards.png')
+    plt.close()
 
 def run_tests():
     """
@@ -91,9 +110,7 @@ def run_tests():
         The weather was nice yesterday, and I went for a walk. Speaking of movies, Batman Begins was revolutionary, 
         and Spider-man: Homecoming brought fresh energy to the genre. SPIDER-MAN remains popular.""",
         ground_truth="Spider-Man; Batman Begins",
-        response_reward=2.0,
-        min_ratio=0.3,
-        max_ratio=0.9
+        # response_reward=2.0
     )
 
 if __name__ == "__main__":

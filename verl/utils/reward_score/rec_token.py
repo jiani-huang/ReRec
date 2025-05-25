@@ -26,7 +26,7 @@ def compute_token_score(
     tokenizer: PreTrainedTokenizer,
     min_token_reward_ratio: float = 0.5,
     max_token_reward_ratio: float = 1.0,
-) -> torch.Tensor:
+) -> tuple[torch.Tensor, list]:
     """
     计算每个token的reward分数。
     
@@ -39,7 +39,7 @@ def compute_token_score(
         max_token_reward_ratio: token reward的最大比例
         
     Returns:
-        torch.Tensor: 每个token的reward分数
+        tuple[torch.Tensor, list]: 每个token的reward分数和token位置
     """
     # 将ground truth转换为items列表
     gt_items = [item.strip() for item in ground_truth.split(";") if item.strip()]
@@ -49,7 +49,7 @@ def compute_token_score(
     
     # 如果没有ground truth items，直接返回最小reward
     if not gt_items:
-        return token_scores
+        return token_scores, []
         
     # 将response token ids转换为字符串
     response_str = tokenizer.decode(valid_response_ids, skip_special_tokens=True)
@@ -66,7 +66,7 @@ def compute_token_score(
     
     # 如果没找到任何匹配，返回最小reward
     if not gt_positions:
-        return token_scores
+        return token_scores, []
     
     # 将字符级别的位置转换为token级别的位置
     token_positions = []
@@ -92,29 +92,37 @@ def compute_token_score(
             token_positions.append((start_token, end_token))
     
     # 计算每个token的reward
+    # 首先计算所有token到最近gt token的距离
+    all_min_distances = []
     for token_idx in range(len(valid_response_ids)):
-        # 找到最近的ground truth token的距离
         min_distance = float('inf')
         for start_token, end_token in token_positions:
             if start_token <= token_idx < end_token:
-                # token在ground truth范围内
                 min_distance = 0
                 break
-            # 计算到最近的ground truth token的距离
-            distance = min(abs(token_idx - start_token), abs(token_idx - (end_token - 1)))
+            if token_idx < start_token:
+                distance = abs(token_idx - start_token)
+            else:
+                distance = abs(token_idx - (end_token - 1))
             min_distance = min(min_distance, distance)
+        all_min_distances.append(min_distance)
+    
+    # 使用实际的最大距离作为max_distance
+    max_distance = max(all_min_distances)
+    
+    # 计算每个token的reward
+    for token_idx in range(len(valid_response_ids)):
+        min_distance = all_min_distances[token_idx]
         
         # 根据距离计算reward ratio
         if min_distance == 0:
             ratio = max_token_reward_ratio
         else:
-            # 线性衰减
-            max_distance = len(valid_response_ids)
-            ratio = max(
-                min_token_reward_ratio,
-                max_token_reward_ratio - (max_token_reward_ratio - min_token_reward_ratio) * (min_distance / max_distance)
-            )
+            # 将距离归一化到 [0, 1] 区间
+            normalized_distance = min_distance / max_distance
+            # 线性插值计算ratio
+            ratio = max_token_reward_ratio - normalized_distance * (max_token_reward_ratio - min_token_reward_ratio)
         
         token_scores[token_idx] = ratio * response_reward
     
-    return token_scores
+    return token_scores, token_positions
