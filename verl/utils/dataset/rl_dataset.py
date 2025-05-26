@@ -271,3 +271,72 @@ class RLHFDataset(Dataset):
             return state
 
         return self.__dict__.copy()
+
+
+from torch.utils.data import Dataset
+from typing import List
+from verl.protocol import DataProtoItem
+
+class DataProtoDataset(Dataset):
+    """
+    处理DataProtoItem类型数据的Dataset类
+    """
+    def __init__(
+        self,
+        samples: List[DataProtoItem],
+        tokenizer,
+        config,
+        processor=None,
+    ):
+        self.samples = samples
+        self.tokenizer = tokenizer
+        self.processor = processor
+        self.config = config
+        
+        # 从config中获取必要的配置
+        self.prompt_key = config.get("prompt_key", "prompt")
+        self.max_prompt_length = config.get("max_prompt_length", 1024)
+        self.return_raw_chat = config.get("return_raw_chat", False)
+        self.return_full_prompt = config.get("return_full_prompt", False)
+        self.truncation = config.get("truncation", "error")
+        self.need_tools_kwargs = config.get("need_tools_kwargs", False)
+
+    def __len__(self):
+        return len(self.samples)
+
+    def __getitem__(self, idx):
+        """
+        处理单个DataProtoItem,返回符合训练要求的格式
+        """
+        sample = self.samples[idx]
+        
+        # 从DataProtoItem中提取数据
+        batch_data = sample.batch
+        non_tensor_data = sample.non_tensor_batch
+        
+        # 构建返回字典
+        row_dict = {}
+        
+        # 复制必要的tensor数据
+        for key in ["input_ids", "attention_mask", "position_ids"]:
+            if key in batch_data:
+                row_dict[key] = batch_data[key]
+        
+        # 复制必要的非tensor数据
+        for key in ["raw_prompt_ids", "raw_prompt", "full_prompts", "index", "tools_kwargs"]:
+            if key in non_tensor_data:
+                row_dict[key] = non_tensor_data[key]
+        
+        # 处理多模态数据(如果存在)
+        if "multi_modal_data" in non_tensor_data:
+            row_dict["multi_modal_data"] = non_tensor_data["multi_modal_data"]
+        if "multi_modal_inputs" in non_tensor_data:
+            row_dict["multi_modal_inputs"] = non_tensor_data["multi_modal_inputs"]
+        
+        # 添加其他必要的字段
+        if "index" not in row_dict:
+            row_dict["index"] = idx
+        if "tools_kwargs" not in row_dict:
+            row_dict["tools_kwargs"] = {}
+            
+        return row_dict 

@@ -55,4 +55,9 @@ python3 -m verl.trainer.main_ppo \
     trainer.rollout_data_dir=logs/$EXPERIMENT_NAME \
     trainer.validation_data_dir=logs/$EXPERIMENT_NAME \
     trainer.resume_from_path=null \
+    trainer.curriculum_learning.enable=True \
+    trainer.curriculum_learning.difficulty_metric=f1 \
+    trainer.curriculum_learning.uncertainty_metric=score \
+    trainer.curriculum_learning.difficulty_threshold=0.1 \
+    trainer.curriculum_learning.uncertainty_threshold=0.1 \
     trainer.total_epochs=15 $@

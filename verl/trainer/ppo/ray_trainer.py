@@ -60,6 +60,7 @@ from verl.utils.seqlen_balancing import get_seqlen_balanced_partitions, log_seql
 from verl.utils.torch_functional import masked_mean
 from verl.utils.tracking import ValidationGenerationsLogger
 from verl.workers.rollout.async_server import AsyncLLMServerManager
+from verl.utils.dataset.rl_dataset import DataProtoDataset
 
 WorkerType = Type[Worker]
 
@@ -285,7 +286,6 @@ def _timer(name: str, timing_raw: Dict[str, float]):
 class SampleData:
     """存储单个样本的所有相关信息"""
     original_data: Any  # 原始样本数据
-    rewards: List[float] = field(default_factory=list)  # 该样本所有response的rewards
     extra_infos: List[Dict[str, Any]] = field(default_factory=list)  # 该样本所有response的额外信息
 
 @dataclass
@@ -305,7 +305,7 @@ class EpochCollectedData:
         
         Args:
             batch_idx_start: 这个batch中第一个样本的原始索引
-            sample_data: batch中的原始数据
+            sample_data: batch中的原始数据(DataProto对象或None)
             is_original: 是否是原始数据（未经过repeat的）
             rewards: batch中所有response的reward列表
             extra_infos: batch中所有response的额外信息列表
@@ -313,7 +313,10 @@ class EpochCollectedData:
         if is_original:
             # 处理原始batch数据
             assert sample_data is not None, "sample_data cannot be None when is_original=True"
-            batch_size = len(sample_data)  # 原始batch大小
+            assert isinstance(sample_data, DataProto), "sample_data must be DataProto when is_original=True"
+            
+            # 使用batch_size属性获取batch大小
+            batch_size = len(sample_data)  # 使用__len__方法获取batch大小
             
             # 检查索引的连续性
             if len(self.samples) > 0:
@@ -321,23 +324,21 @@ class EpochCollectedData:
                 assert batch_idx_start == max_existing_idx + 1, \
                     f"Non-continuous batch index: expected {max_existing_idx + 1}, got {batch_idx_start}"
             
+            # 为每个样本创建一个DataProto对象
             for i in range(batch_size):
                 orig_idx = batch_idx_start + i
                 if orig_idx not in self.samples:
-                    self.samples[orig_idx] = SampleData(original_data=sample_data[i])
+                    # 使用__getitem__方法获取单个样本
+                    single_sample = sample_data[i]  # 这里会返回DataProtoItem
+                    self.samples[orig_idx] = SampleData(original_data=single_sample)
                 else:
                     assert False, f"Sample index {orig_idx} already exists"
         else:
-            # 处理生成后的数据（rewards和extra_infos）
-            assert rewards is not None or extra_infos is not None, \
+            # 处理生成后的数据
+            assert extra_infos is not None, \
                 "At least one of rewards or extra_infos must be provided when is_original=False"
             
-            if rewards is not None:
-                batch_size = len(rewards) // self.n_repeats
-                # 确保rewards的数量是n_repeats的整数倍
-                assert len(rewards) % self.n_repeats == 0, \
-                    f"Number of rewards ({len(rewards)}) is not divisible by n_repeats ({self.n_repeats})"
-            elif extra_infos is not None:
+            if extra_infos is not None:
                 # 假设extra_infos中的第一个列表的长度代表样本数
                 first_key = next(iter(extra_infos.keys()))
                 batch_size = len(extra_infos[first_key]) // self.n_repeats
@@ -351,13 +352,6 @@ class EpochCollectedData:
                 orig_idx = batch_idx_start + i
                 # 确保对应的原始样本存在
                 assert orig_idx in self.samples, f"Original sample with index {orig_idx} not found"
-                
-                if rewards is not None:
-                    # 收集该样本的所有response的reward
-                    sample_rewards = rewards[i * self.n_repeats:(i + 1) * self.n_repeats]
-                    assert len(sample_rewards) == self.n_repeats, \
-                        f"Expected {self.n_repeats} rewards for sample {orig_idx}, got {len(sample_rewards)}"
-                    self.samples[orig_idx].rewards.extend(sample_rewards)
                 
                 if extra_infos is not None:
                     # 收集该样本的所有response的额外信息
@@ -381,9 +375,6 @@ class EpochCollectedData:
         
         # 检查每个样本的rewards和extra_infos数量
         for idx, sample in self.samples.items():
-            if len(sample.rewards) > 0:
-                assert len(sample.rewards) == self.n_repeats, \
-                    f"Sample {idx} has {len(sample.rewards)} rewards, expected {self.n_repeats}"
             if len(sample.extra_infos) > 0:
                 assert len(sample.extra_infos) == self.n_repeats, \
                     f"Sample {idx} has {len(sample.extra_infos)} extra_infos, expected {self.n_repeats}"
@@ -1045,12 +1036,6 @@ class RayPPOTrainer:
     def _reorder_and_rebatch_samples(self, epoch_data: EpochCollectedData):
         """
         根据reward和额外信息对epoch中的样本进行重新排序和分批
-        
-        Args:
-            epoch_data: 包含所有样本数据及其相关信息的数据结构
-            
-        Returns:
-            reordered_dataset: 重新排序后的数据集
         """
         # 确保curriculum_learning相关配置存在
         assert hasattr(self.config.trainer, "curriculum_learning"), "Missing curriculum_learning config"
@@ -1073,27 +1058,20 @@ class RayPPOTrainer:
             print(f"Sample data type: {type(first_sample)}")
             print(f"Sample data keys: {first_sample.keys() if isinstance(first_sample, dict) else 'not a dict'}")
         
-        # 创建新的数据集
-        from verl.trainer.main_ppo import create_rl_dataset
-        
-        # 构建符合RLHFDataset要求的数据
+        # 构建符合要求的数据
         train_data = [sample.original_data for sample in train_samples]
         
-        # 验证数据格式
-        required_keys = {self.config.data.get("prompt_key", "prompt")}  # 添加其他必需的键
-        if any(not isinstance(data, dict) or not all(key in data for key in required_keys) for data in train_data):
-            raise ValueError("Invalid data format: each sample must be a dictionary with required keys")
-        
         # 创建新的数据集
-        reordered_dataset = create_rl_dataset(
-            data_paths=train_data,  # 直接传入数据列表
-            data_config=self.config.data,
+        reordered_dataset = DataProtoDataset(
+            samples=train_data,  # 直接传入DataProtoItem列表
             tokenizer=self.tokenizer,
+            config=self.config.data,
             processor=self.processor
         )
         
         # 记录课程学习的统计信息
         curriculum_stats = {
+            "curriculum/last_epoch_samples": len(epoch_data.samples),
             "curriculum/train_samples": len(train_samples),
             "curriculum/easy_samples": len(easy_indices),
             "curriculum/total_samples": len(train_samples) + len(easy_indices),
@@ -1154,16 +1132,18 @@ class RayPPOTrainer:
             
             batch_idx_start = 0  # 追踪当前batch的起始索引
             for batch_dict in self.train_dataloader:
-                # 保存原始batch数据
+                # 先创建DataProto对象
+                batch: DataProto = DataProto.from_single_dict(batch_dict)
+
+                # 使用DataProto对象作为sample_data
                 epoch_data.append_batch(
                     batch_idx_start=batch_idx_start,
-                    sample_data=batch_dict,
-                    is_original=True  # 标记这是原始数据
+                    sample_data=batch,  # 传入DataProto对象
+                    is_original=True
                 )
                 
                 metrics = {}
                 timing_raw = {}
-                batch: DataProto = DataProto.from_single_dict(batch_dict)
 
                 # pop those keys for generation
                 batch_keys_to_pop = ["input_ids", "attention_mask", "position_ids"]
@@ -1234,6 +1214,14 @@ class RayPPOTrainer:
                             future_reward = compute_reward_async.remote(batch, self.config, self.tokenizer)
                         else:
                             reward_tensor, reward_extra_infos_dict = compute_reward(batch, self.reward_fn)
+                    
+                        # 更新该batch中每个样本的rewards和extra_infos
+                        epoch_data.append_batch(
+                            batch_idx_start=batch_idx_start,
+                            sample_data=None,
+                            is_original=False,  # 标记这是生成后的数据
+                            extra_infos=reward_extra_infos_dict
+                        )
 
                     # recompute old_log_probs
                     print("[INFO] Start computing old log prob")
@@ -1272,8 +1260,6 @@ class RayPPOTrainer:
                         if reward_extra_infos_dict:
                             batch.non_tensor_batch.update({k: np.array(v) for k, v in reward_extra_infos_dict.items()})
 
-                        # 收集当前batch的reward和额外信息
-                        batch_rewards = batch.batch["token_level_scores"].max(-1).cpu().tolist()
 
 
                         # compute rewards. apply_kl_penalty if available
@@ -1282,6 +1268,7 @@ class RayPPOTrainer:
                             metrics.update(kl_metrics)
                         else:
                             batch.batch["token_level_rewards"] = batch.batch["token_level_scores"]
+
 
                         # compute advantages, executed on the driver process
 
@@ -1297,14 +1284,7 @@ class RayPPOTrainer:
                             norm_adv_by_std_in_grpo=norm_adv_by_std_in_grpo,
                             multi_turn=self.config.actor_rollout_ref.rollout.multi_turn.enable,
                         )
-                        # 更新该batch中每个样本的rewards和extra_infos
-                        epoch_data.append_batch(
-                            batch_idx_start=batch_idx_start,
-                            sample_data=None,
-                            is_original=False,  # 标记这是生成后的数据
-                            rewards=batch_rewards,
-                            extra_infos=reward_extra_infos_dict
-                        )
+            
 
                     # update critic
                     if self.use_critic:
