@@ -1358,7 +1358,7 @@ class RayPPOTrainer:
                 batch_idx_start += len(batch_dict)  # 更新下一个batch的起始索引（使用原始batch大小）
             
             # epoch结束后，重新排序和分批样本
-            if epoch < self.config.trainer.total_epochs - 1:  # 不是最后一个epoch
+            if epoch < self.config.trainer.total_epochs - 1 and self.config.trainer.curriculum_learning.enable:  # 不是最后一个epoch
                 print(f"Epoch {epoch} finished. Reordering and rebatching samples...")
                 
                 # 验证收集的数据
