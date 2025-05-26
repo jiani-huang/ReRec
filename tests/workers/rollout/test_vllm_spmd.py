@@ -148,7 +148,7 @@ def test_vllm_spmd():
         seed=1,
     )
 
-    outputs = llm.generate(preencode_prompts, sampling_params=sampling_params, use_tqdm=False)
+    outputs = llm.generate(preencode_prompts, sampling_params=sampling_params, use_tqdm=True)
     vllm_response_tokens = []
     for output in outputs:
         generated_text = output.outputs[0].text
@@ -158,7 +158,7 @@ def test_vllm_spmd():
     model = llm.llm_engine.model_executor.driver_worker.worker.model_runner.model
     model.load_weights(((name, param.full_tensor() if world_size != 1 else param) for name, param in state_dict.items()))
 
-    outputs = llm.generate(preencode_prompts, sampling_params=sampling_params, use_tqdm=False)
+    outputs = llm.generate(preencode_prompts, sampling_params=sampling_params, use_tqdm=True)
     verl_vllm_response_tokens = []
     for output in outputs:
         generated_text = output.outputs[0].text

@@ -92,7 +92,7 @@ class TAPORewardManager:
             # reward_tensor[i, valid_response_length - 1] = reward
 
             # TAPO Set the reward score for each token of the response
-            token_scores = self.compute_token_score(
+            token_scores, _ = self.compute_token_score(
                 valid_response_ids=valid_response_ids,
                 ground_truth=ground_truth,
                 response_reward=reward,
@@ -100,6 +100,7 @@ class TAPORewardManager:
                 min_token_reward_ratio=self.min_token_reward_ratio,
                 max_token_reward_ratio=self.max_token_reward_ratio
             )
+            assert len(token_scores) == valid_response_length
             reward_tensor[i, :valid_response_length] = token_scores
 
             if data_source not in already_print_data_sources:

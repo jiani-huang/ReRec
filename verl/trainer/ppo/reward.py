@@ -86,6 +86,7 @@ def load_reward_manager(config, tokenizer, num_examine, **reward_kwargs):
 
     compute_score = get_custom_reward_fn(config)
     final_compute_score = compute_score
+    print("[INFO] Utilizing custom reward function: ", compute_score)
 
     if compute_score is None:
         sandbox_config = config.reward_model.get("sandbox_fusion")

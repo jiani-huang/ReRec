@@ -132,7 +132,7 @@ def test_vllm_with_hf():
     # parse idx from torch.Tensor to List[List[str]]
     for i in range(batch_size):
         idx_list.append(_pre_process_inputs(tokenizer.pad_token_id, input_ids[i]))
-    outputs = llm.generate(prompt_token_ids=idx_list, sampling_params=sampling_params, use_tqdm=False)
+    outputs = llm.generate(prompt_token_ids=idx_list, sampling_params=sampling_params, use_tqdm=True)
     vllm_output = outputs[0].cuda()
     llm.free_cache_engine()
     llm = None
