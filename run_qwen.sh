@@ -3,9 +3,9 @@ set -x
 # If you are using vllm<=0.6.3, you might need to set the following environment variable to avoid bugs:
 # export VLLM_ATTENTION_BACKEND=XFORMERS
 
-MODEL_PATH="/home/hjn/models/Qwen3-1.7B"
+MODEL_PATH="/home/hjn/models/Qwen2.5-3B-Instruct"
 PROJECT_NAME="tapo_rec"
-EXPERIMENT_NAME="qwen3-1.7b-tapo-0512"
+EXPERIMENT_NAME="qwen2.5-3b-tapo-0526"
 
 export WANDB_API_KEY='20731d26783450f82c425ab0fcef2c078227c9c0'
 export WANDB_ENTITY='westphalia'
@@ -48,7 +48,7 @@ python3 -m verl.trainer.main_ppo \
     trainer.experiment_name=$EXPERIMENT_NAME \
     trainer.n_gpus_per_node=1 \
     trainer.nnodes=1 \
-    trainer.save_freq=20 \
+    trainer.save_freq=10 \
     trainer.test_freq=5 \
     trainer.val_before_train=False \
     trainer.max_actor_ckpt_to_keep=3 \
@@ -60,4 +60,4 @@ python3 -m verl.trainer.main_ppo \
     trainer.curriculum_learning.uncertainty_metric=score \
     trainer.curriculum_learning.difficulty_threshold=0.1 \
     trainer.curriculum_learning.uncertainty_threshold=0.1 \
-    trainer.total_epochs=15 $@
+    trainer.total_epochs=20 $@

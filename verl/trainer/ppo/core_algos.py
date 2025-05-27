@@ -214,7 +214,7 @@ def compute_tapo_outcome_advantage(
             group_id = index[i]
             valid_mask = response_mask[i]
             stats = group_stats[group_id]
-            
+            # print("stats: ", stats)
             # compute advantage
             if norm_adv_by_std:
                 advantages[i][valid_mask] = (token_level_rewards[i][valid_mask] - stats['mean']) / stats['std']

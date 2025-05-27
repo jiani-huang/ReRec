@@ -318,14 +318,12 @@ class DataProtoDataset(Dataset):
         row_dict = {}
         
         # 复制必要的tensor数据
-        for key in ["input_ids", "attention_mask", "position_ids"]:
-            if key in batch_data:
-                row_dict[key] = batch_data[key]
+        for key in batch_data.keys():
+            row_dict[key] = batch_data[key]
         
         # 复制必要的非tensor数据
-        for key in ["raw_prompt_ids", "raw_prompt", "full_prompts", "index", "tools_kwargs"]:
-            if key in non_tensor_data:
-                row_dict[key] = non_tensor_data[key]
+        for key in non_tensor_data.keys():
+            row_dict[key] = non_tensor_data[key]
         
         # 处理多模态数据(如果存在)
         if "multi_modal_data" in non_tensor_data:

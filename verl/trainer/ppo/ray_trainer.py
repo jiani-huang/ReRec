@@ -285,8 +285,8 @@ def _timer(name: str, timing_raw: Dict[str, float]):
 @dataclass
 class SampleData:
     """存储单个样本的所有相关信息"""
-    original_data: Any  # 原始样本数据
-    extra_infos: List[Dict[str, Any]] = field(default_factory=list)  # 该样本所有response的额外信息
+    original_data: Any  # 原始batch数据,含有多个样本，有batch, non_tensor_batch, meta_info三个属性
+    extra_infos: List[Dict[str, Any]] = field(default_factory=list)  # 该样本所有reward的额外信息
 
 @dataclass
 class EpochCollectedData:
@@ -1132,13 +1132,23 @@ class RayPPOTrainer:
             
             batch_idx_start = 0  # 追踪当前batch的起始索引
             for batch_dict in self.train_dataloader:
+                # print(f"batch size: {batch_dict['input_ids'].shape[0]}")
                 # 先创建DataProto对象
-                batch: DataProto = DataProto.from_single_dict(batch_dict)
-
+                # 判断是dict还是DataProto
+                if isinstance(batch_dict, dict):
+                    batch: DataProto = DataProto.from_single_dict(batch_dict)
+                else:
+                    batch = batch_dict
+            
+                print("type of batch: ", type(batch))
+                print("batch.non_tensor_batch.keys(): ", batch.non_tensor_batch.keys())
+                print("batch.batch.keys(): ", batch.batch.keys())
+                print("shape of batch: ", batch.batch["input_ids"].shape)
+                print("type of batch.non_tensor_batch: ", type(batch.non_tensor_batch['reward_model']))
                 # 使用DataProto对象作为sample_data
                 epoch_data.append_batch(
                     batch_idx_start=batch_idx_start,
-                    sample_data=batch,  # 传入DataProto对象
+                    sample_data=batch.copy(),  # 传入DataProto对象
                     is_original=True
                 )
                 
@@ -1355,7 +1365,7 @@ class RayPPOTrainer:
 
                 progress_bar.update(1)
                 self.global_steps += 1
-                batch_idx_start += len(batch_dict)  # 更新下一个batch的起始索引（使用原始batch大小）
+                batch_idx_start += batch_dict["input_ids"].shape[0]
             
             # epoch结束后，重新排序和分批样本
             if epoch < self.config.trainer.total_epochs - 1 and self.config.trainer.curriculum_learning.enable:  # 不是最后一个epoch
