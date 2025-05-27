@@ -18,7 +18,8 @@ import torch
 
 from verl import DataProto
 from verl.utils.reward_score import _default_compute_score
-
+import warnings
+import math
 
 class TAPORewardManager:
     """The reward manager."""
@@ -79,6 +80,7 @@ class TAPORewardManager:
                 ground_truth=ground_truth,
                 extra_info=extra_info,
             )
+            
 
             if isinstance(score, dict):
                 reward = score["score"]
@@ -87,6 +89,13 @@ class TAPORewardManager:
                     reward_extra_info[key].append(value)
             else:
                 reward = score
+            
+            # check if reward is nan
+            if math.isnan(reward):
+                warnings.warn(
+                    "NaN values detected in reward!!!",
+                    RuntimeWarning
+                )
 
             # Original Naive Reward Manager Set the reward score to the last token of the response
             # reward_tensor[i, valid_response_length - 1] = reward
@@ -100,6 +109,13 @@ class TAPORewardManager:
                 min_token_reward_ratio=self.min_token_reward_ratio,
                 max_token_reward_ratio=self.max_token_reward_ratio
             )
+
+            if torch.isnan(token_scores).any():
+                warnings.warn(
+                    "NaN values detected in token_scores!!!",
+                    RuntimeWarning
+                )
+
             assert len(token_scores) == valid_response_length
             reward_tensor[i, :valid_response_length] = token_scores
 

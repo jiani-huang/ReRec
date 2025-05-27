@@ -815,7 +815,18 @@ class RayPPOTrainer:
             # evaluate using reward_function
             result = self.val_reward_fn(test_batch, return_dict=True)
             reward_tensor = result["reward_tensor"]
-            scores = reward_tensor.sum(-1).cpu().tolist()
+            
+            # 获取有效的mask
+            max_response_length = test_batch.batch["responses"].shape[-1]
+            response_mask = test_batch.batch["attention_mask"][:, -max_response_length:].bool()
+            
+            # 将无效位置设置为-inf
+            scores_tensor = reward_tensor.clone()
+            scores_tensor.masked_fill_(~response_mask, float('-inf'))
+            
+            # 取有效部分的最大值
+            scores = scores_tensor.max(-1).values.cpu().tolist()
+
             sample_scores.extend(scores)
 
             reward_extra_infos_dict["reward"].extend(scores)
@@ -1054,9 +1065,9 @@ class RayPPOTrainer:
         # 从原始数据集中获取数据文件路径
         # 检查original_data的格式是否符合要求
         first_sample = train_samples[0].original_data if train_samples else None
-        if first_sample is not None:
-            print(f"Sample data type: {type(first_sample)}")
-            print(f"Sample data keys: {first_sample.keys() if isinstance(first_sample, dict) else 'not a dict'}")
+        # if first_sample is not None:
+        #     print(f"Sample data type: {type(first_sample)}")
+        #     print(f"Sample data keys: {first_sample.keys() if isinstance(first_sample, dict) else 'not a dict'}")
         
         # 构建符合要求的数据
         train_data = [sample.original_data for sample in train_samples]
@@ -1140,11 +1151,6 @@ class RayPPOTrainer:
                 else:
                     batch = batch_dict
             
-                print("type of batch: ", type(batch))
-                print("batch.non_tensor_batch.keys(): ", batch.non_tensor_batch.keys())
-                print("batch.batch.keys(): ", batch.batch.keys())
-                print("shape of batch: ", batch.batch["input_ids"].shape)
-                print("type of batch.non_tensor_batch: ", type(batch.non_tensor_batch['reward_model']))
                 # 使用DataProto对象作为sample_data
                 epoch_data.append_batch(
                     batch_idx_start=batch_idx_start,
@@ -1317,10 +1323,19 @@ class RayPPOTrainer:
                     rollout_data_dir = self.config.trainer.get("rollout_data_dir", None)
                     if rollout_data_dir:
                         with _timer("dump_rollout_generations", timing_raw):
-                            print(batch.batch.keys())
+                            # print(batch.batch.keys())
                             inputs = self.tokenizer.batch_decode(batch.batch["prompts"], skip_special_tokens=True)
                             outputs = self.tokenizer.batch_decode(batch.batch["responses"], skip_special_tokens=True)
-                            scores = batch.batch["token_level_scores"].sum(-1).cpu().tolist()
+                            # 获取有效的mask
+                            max_response_length = batch.batch["responses"].shape[-1]
+                            response_mask = batch.batch["attention_mask"][:, -max_response_length:].bool()
+                            
+                            # 将无效位置设置为-inf
+                            scores_tensor = batch.batch["token_level_scores"].clone()
+                            scores_tensor.masked_fill_(~response_mask, float('-inf'))
+                            
+                            # 取有效部分的最大值
+                            scores = scores_tensor.max(-1).values.cpu().tolist()
                             self._dump_generations(
                                 inputs=inputs,
                                 outputs=outputs,

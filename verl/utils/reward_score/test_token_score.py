@@ -88,30 +88,46 @@ def run_tests():
     """
     运行所有测试用例
     """
+#     visualize_token_scores(
+#         response_text="""Given your appreciation for Tatsuya Nakadai and the cinematographic storytelling you enjoyed in "Sanjuro" (1962) and "Rhapsody in August" (1991), I'd recommend a few more films that not only feature Tatsuya Nakadai's remarkable performances but also showcase the same cinematographer's distinctive visual style and direction in film production. 
+# (TaskRunner pid=423520) 
+# (TaskRunner pid=423520) One film that stands out is "Seven Samurai" (1954, also known as 江の島の七武士 Hepburn: Nishizaka no Shichih武士). The Japanese cinema classic directed by Akira Kurosawa, it boasts exceptional cinematography by Masaki Kobayashi. The film is known for its sweeping landscapes and vivid, sometimes subtle coloration, and it's made with stunning visual storytelling, which is likely to appeal to you.
+# (TaskRunner pid=423520) 
+# (TaskRunner pid=423520) Another film you might enjoy is "Branded to Kill" (1972, also known as 名探偵モッコウ モッコウの探偵 Meito Modokū Meitousen). This is Kurosawa's final film and a strong contender in Kurosawa's relatively marginalized career. "Branded to Kill" features an excellent visual essay directed by Shōji Odake, a long-time collaborator of Kurosawa, including skilled lighting, stark contrasts, and technical skill in cinematography.
+# (TaskRunner pid=423520) 
+# (TaskRunner pid=423520) For Nakadai's performance, perhaps you would appreciate the role he played in "The Bridge on the River Kwai" (1957), directed by David Lean. While the cinematography is more uniformly gray and somber than the artistically ambitious films he tends to work on, the film retains a memorable visual style that likely resonates with you.
+# (TaskRunner pid=423520) 
+# (TaskRunner pid=423520) Lastly, you might be interested in "Yume Kobo Akasaka Amicitia: The Love Life of Mr. Hermit Crab" (also known as Akasaka Amicitia - Saruhiko no Bijutatsu-za). While this film makes heavy use of lush rain and the dark rain-washed streets of post-war Tokyo, it showcases the director Yasuzo Masamune’s (who was chosen by Kurosawa over Tatsuya Nakadai early in his career to play the lead) distinctive visual storytelling and light-poised contrasts, though the protagonist plays in a less well-known, visceral and somewhat surreal context.
+# (TaskRunner pid=423520) 
+# (TaskRunner pid=423520) Remember that as with many filmmakers, the visual aesthetics of cinematography can evolve throughout one's career, though your past experience with Takayuki Murata's cinematography suggests a pretty specific vision. I hope these recommendations heighten your enjoyment of Nakadai's performances and the cinematography.""",  # response完全等于ground truth
+#         ground_truth="Kagemusha (1980);Ran (1985)",   # ground truth完全等于response
+#         response_reward=-0.39999,        # 使用正常的reward值
+#     )
     # 测试用例1：电影评论
     visualize_token_scores(
         response_text="""The Lord of the Rings (2001) is a masterpiece of cinema. The story follows Frodo Baggins on an epic journey. 
         Another great film is Star Wars (1977), which revolutionized special effects. The Matrix (1999) also changed cinema forever 
         with its innovative action sequences. Spider-Man brought superhero movies to a new level.""",
-        ground_truth="The Lord of the Rings (The Fellowship of the Ring); Star Wars (1977); The Matrix; Spider-Man"
+        ground_truth="Toy Story",
+        response_reward=-0.39999,
     )
     
-    # 测试用例2：混合大小写和变体
-    visualize_token_scores(
-        response_text="""Let's talk about some great sci-fi movies. STAR WARS changed everything when it came out, 
-        and later The Matrix showed us a whole new world of special effects. Some people prefer the original 
-        Star Wars trilogy, while others love The Matrix Reloaded. Even today, star wars remains influential.""",
-        ground_truth="Star Wars; The Matrix"
-    )
+    # # 测试用例2：混合大小写和变体
+    # visualize_token_scores(
+    #     response_text="""Let's talk about some great sci-fi movies. STAR WARS changed everything when it came out, 
+    #     and later The Matrix showed us a whole new world of special effects. Some people prefer the original 
+    #     Star Wars trilogy, while others love The Matrix Reloaded. Even today, star wars remains influential.""",
+    #     ground_truth="Star Wars; The Matrix"
+    # )
     
-    # 测试用例3：带有噪声和无关文本
-    visualize_token_scores(
-        response_text="""While Spider-Man is a great superhero movie, there are many other films to discuss. 
-        The weather was nice yesterday, and I went for a walk. Speaking of movies, Batman Begins was revolutionary, 
-        and Spider-man: Homecoming brought fresh energy to the genre. SPIDER-MAN remains popular.""",
-        ground_truth="Spider-Man; Batman Begins",
-        # response_reward=2.0
-    )
+    # # 测试用例3：带有噪声和无关文本
+    # visualize_token_scores(
+    #     response_text="""While Spider-Man is a great superhero movie, there are many other films to discuss. 
+    #     The weather was nice yesterday, and I went for a walk. Speaking of movies, Batman Begins was revolutionary, 
+    #     and Spider-man: Homecoming brought fresh energy to the genre. SPIDER-MAN remains popular.""",
+    #     ground_truth="Spider-Man; Batman Begins",
+    #     # response_reward=2.0
+    # )
 
 if __name__ == "__main__":
     # 使用更通用的字体设置

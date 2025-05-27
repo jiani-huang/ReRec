@@ -24,7 +24,7 @@ import numpy as np
 import torch
 
 import verl.utils.torch_functional as verl_F
-
+import warnings
 
 class AdaptiveKLController:
     """
@@ -186,11 +186,10 @@ def compute_tapo_outcome_advantage(
         advantages: (bs, response_length)
         returns: (bs, response_length)
     """
-    scores = token_level_rewards
 
 
     with torch.no_grad():
-        bsz = scores.shape[0]
+        bsz = token_level_rewards.shape[0]
         advantages = torch.zeros_like(token_level_rewards)
         
         # collect all token rewards for each group
@@ -221,7 +220,13 @@ def compute_tapo_outcome_advantage(
             else:
                 advantages[i][valid_mask] = token_level_rewards[i][valid_mask] - stats['mean']
         
-    
+    # check if advantage is nan
+    if torch.isnan(advantages).any():
+        warnings.warn(
+            "NaN values detected in advantages!!!",
+            RuntimeWarning
+        )
+        
     return advantages, advantages
 
 def compute_grpo_passk_outcome_advantage(

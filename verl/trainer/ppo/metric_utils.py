@@ -99,16 +99,26 @@ def compute_data_metrics(batch: DataProto, use_critic: bool = True) -> Dict[str,
             - response_length/mean, max, min, clip_ratio: Statistics about response lengths
             - prompt_length/mean, max, min, clip_ratio: Statistics about prompt lengths
     """
-    sequence_score = batch.batch["token_level_scores"].sum(-1)
-    sequence_reward = batch.batch["token_level_rewards"].sum(-1)
+    # 获取response部分的mask
+    max_response_length = batch.batch["responses"].shape[-1]
+    response_mask = batch.batch["attention_mask"][:, -max_response_length:].bool()
+
+    # 将无效位置设置为一个足够小的值（比如-inf），这样max就不会选到它们
+    token_level_scores = batch.batch["token_level_scores"].clone()
+    token_level_rewards = batch.batch["token_level_rewards"].clone()
+    
+    # 使用mask处理
+    token_level_scores.masked_fill_(~response_mask, float('-inf'))
+    token_level_rewards.masked_fill_(~response_mask, float('-inf'))
+    
+    # 然后再取max
+    sequence_score = token_level_scores.max(-1).values
+    sequence_reward = token_level_rewards.max(-1).values
 
     advantages = batch.batch["advantages"]
     returns = batch.batch["returns"]
 
-    max_response_length = batch.batch["responses"].shape[-1]
-
     prompt_mask = batch.batch["attention_mask"][:, :-max_response_length].bool()
-    response_mask = batch.batch["attention_mask"][:, -max_response_length:].bool()
 
     max_prompt_length = prompt_mask.size(-1)
 
@@ -127,9 +137,9 @@ def compute_data_metrics(batch: DataProto, use_critic: bool = True) -> Dict[str,
 
     metrics = {
         # score
-        "critic/score/mean": torch.mean(sequence_score).detach().item(),
-        "critic/score/max": torch.max(sequence_score).detach().item(),
-        "critic/score/min": torch.min(sequence_score).detach().item(),
+        # "critic/score/mean": torch.mean(sequence_score).detach().item(),
+        # "critic/score/max": torch.max(sequence_score).detach().item(),
+        # "critic/score/min": torch.min(sequence_score).detach().item(),
         # reward
         "critic/rewards/mean": torch.mean(sequence_reward).detach().item(),
         "critic/rewards/max": torch.max(sequence_reward).detach().item(),
@@ -139,9 +149,9 @@ def compute_data_metrics(batch: DataProto, use_critic: bool = True) -> Dict[str,
         "critic/advantages/max": torch.max(valid_adv).detach().item(),
         "critic/advantages/min": torch.min(valid_adv).detach().item(),
         # returns
-        "critic/returns/mean": torch.mean(valid_returns).detach().item(),
-        "critic/returns/max": torch.max(valid_returns).detach().item(),
-        "critic/returns/min": torch.min(valid_returns).detach().item(),
+        # "critic/returns/mean": torch.mean(valid_returns).detach().item(),
+        # "critic/returns/max": torch.max(valid_returns).detach().item(),
+        # "critic/returns/min": torch.min(valid_returns).detach().item(),
         **(
             {
                 # values
