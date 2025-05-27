@@ -5,7 +5,7 @@ set -x
 
 MODEL_PATH="/home/hjn/models/Qwen2.5-3B-Instruct"
 PROJECT_NAME="tapo_rec"
-EXPERIMENT_NAME="qwen2.5-3b-tapo-0526"
+EXPERIMENT_NAME="qwen2.5-3b-tapo-0527"
 
 export WANDB_API_KEY='20731d26783450f82c425ab0fcef2c078227c9c0'
 export WANDB_ENTITY='westphalia'

@@ -1230,7 +1230,18 @@ class RayPPOTrainer:
                             future_reward = compute_reward_async.remote(batch, self.config, self.tokenizer)
                         else:
                             reward_tensor, reward_extra_infos_dict = compute_reward(batch, self.reward_fn)
-                    
+                        
+                        # log min,max,mean values of reward_extra_infos_dict
+                        vals = ['min', 'max', 'mean']
+                        reward_metrics = {}
+                        for k, v in reward_extra_infos_dict.items():
+                            for val in vals:
+                                reward_metrics[f"reward/{k}/{val}"] = v
+                                # print("type of reward_metrics[f'reward/{k}/{val}']", type(reward_metrics[f'reward/{k}_{val}']))
+                                # print("shape of reward_metrics[f'reward/{k}/{val}']", reward_metrics[f'reward/{k}_{val}'].shape)
+                        metrics.update(reduce_metrics(reward_metrics))
+                        print(f"Reward metrics: {metrics}")
+
                         # 更新该batch中每个样本的rewards和extra_infos
                         epoch_data.append_batch(
                             batch_idx_start=batch_idx_start,
@@ -1271,8 +1282,8 @@ class RayPPOTrainer:
                         if self.config.reward_model.launch_reward_fn_async:
                             reward_tensor, reward_extra_infos_dict = ray.get(future_reward)
                         batch.batch["token_level_scores"] = reward_tensor
+                        
 
-                        print(f"Reward extra infos: {list(reward_extra_infos_dict.keys())=}")
                         if reward_extra_infos_dict:
                             batch.non_tensor_batch.update({k: np.array(v) for k, v in reward_extra_infos_dict.items()})
 
@@ -1284,7 +1295,6 @@ class RayPPOTrainer:
                             metrics.update(kl_metrics)
                         else:
                             batch.batch["token_level_rewards"] = batch.batch["token_level_scores"]
-
 
                         # compute advantages, executed on the driver process
 

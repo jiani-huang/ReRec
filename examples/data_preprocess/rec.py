@@ -1,71 +1,72 @@
-# Copyright 2024 Bytedance Ltd. and/or its affiliates
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
 """
-Preprocess the recommendation dataset to parquet format
+Preprocess the nq dataset to parquet format
 """
+
+import pandas as pd
+import re
+import os
+import datasets
 
 import argparse
-import os
-import pandas as pd
 
-from verl.utils.hdfs_io import copy, makedirs
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument("--local_dir", default="data/rec")
-    parser.add_argument("--hdfs_dir", default=None)
-    parser.add_argument("--data_dir", default="data", help="Directory containing input parquet files")
+    parser.add_argument('--local_dir', default='./data')
+    parser.add_argument('--domain', default='movie')
+    parser.add_argument('--src_file_path', default='./data/planning_rl_dataset.csv')
+
 
     args = parser.parse_args()
 
-    data_source = "recommendation"
+    df = pd.read_csv(args.src_file_path)
+    
+    instruction = r'''Recommend 5 movies based on the user's query. You FIRST think about the step-by-step reasoning process as an internal monologue and then provide recommendations. The reasoning process should include detailed explanations for each item you recommend. The final recommendation MUST BE put in \boxed{}, for example \boxed{Do the Right Thing (1989); Bamboozled (2000); Clockers (1995)}.'''
+    def make_map_fn():
+        def process_fn(example, idx):
 
-    # 读取parquet文件
-    train_data = pd.read_parquet(os.path.join(args.data_dir, "movie_train.parquet"))
-    test_data = pd.read_parquet(os.path.join(args.data_dir, "movie_test.parquet"))
-
-    # 定义处理函数
-    def process_data(df, split):
-        processed_data = []
-        for idx, row in df.iterrows():
             data = {
-                "data_source": data_source,
-                "prompt": [
+                "data_source": "movie_recommendation",
+                "prompt":[
                     {
                         "role": "user",
-                        "content": row['problem'],  # 假设输入数据中有query字段
+                        "content": instruction + "\nQuery: {}".format(example["query"])
                     }
                 ],
+                "reward_model":{
+                    "style": "rule",
+                    "ground_truth": ';'.join(eval(example['target items'])),
+                },
                 "ability": "recommendation",
-                "reward_model": {"style": "rule", "ground_truth": row['answer']},  # 假设输入数据中有label字段
-                "extra_info": row['extra_info']
+                "extra_info": {
+                    "query": example["query"],
+                    "category": example["category"],
+                    "idx_in_category": example["idx in category"],
+                    "sharedRelationships": example["sharedRelationships"],
+                    "keywords": example["keywords"],
+                    "target_items": example["target items"],
+                    "qualified_items": example["qualified items"],
+                    "source_user": example["source user"],
+                    "user_history": example["user_history"]
+                }
             }
-            processed_data.append(data)
-        return pd.DataFrame(processed_data)
+            return data
+        return process_fn
 
-    # 处理训练集和测试集
-    processed_train = process_data(train_data, "train")
-    processed_test = process_data(test_data, "test")
+    dataset = datasets.Dataset.from_pandas(df)
+    original_columns = dataset.column_names
 
-    # 创建输出目录
-    os.makedirs(args.local_dir, exist_ok=True)
+    split_datasets = dataset.train_test_split(test_size=0.3, seed=42)
+    train_dataset = split_datasets['train']
+    test_dataset = split_datasets['test']
+    
+    train_dataset = train_dataset.map(function=make_map_fn(), with_indices=True)
+    test_dataset = test_dataset.map(function=make_map_fn(), with_indices=True)
+    # remove original columns
+    train_dataset = train_dataset.remove_columns(original_columns)
+    test_dataset = test_dataset.remove_columns(original_columns)
 
-    # 保存处理后的数据
-    processed_train.to_parquet(os.path.join(args.local_dir, "movie_train.parquet"))
-    processed_test.to_parquet(os.path.join(args.local_dir, "movie_test.parquet"))
 
-    # 如果指定了HDFS目录，则复制到HDFS
-    if args.hdfs_dir is not None:
-        makedirs(args.hdfs_dir)
-        copy(src=args.local_dir, dst=args.hdfs_dir)
+    train_dataset.to_parquet(os.path.join(args.local_dir, '{}_train.parquet'.format(args.domain)))
+    test_dataset.to_parquet(os.path.join(args.local_dir, '{}_test.parquet'.format(args.domain)))
+    print('Done!')

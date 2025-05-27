@@ -118,7 +118,8 @@ def recommendation_reward(solution_str, ground_truth, metrics='f1'):
     ground_truth = get_movie_titles(ground_truth.split(';'))
 
     metric_scores = calculate_recommendation_metrics(recommendation, ground_truth)
-    metric_scores['recommendation'] = metric_scores[metrics] * 10 # NOTE: scale up the reward
+    # metric_scores['recommendation'] = metric_scores[metrics] * 10 # NOTE: scale up the reward
+    metric_scores['recommendation'] = metric_scores[metrics]
 
     # # hit
     # hit_score = 0.0
