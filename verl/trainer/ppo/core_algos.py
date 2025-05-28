@@ -26,6 +26,8 @@ import torch
 import verl.utils.torch_functional as verl_F
 import warnings
 
+
+
 class AdaptiveKLController:
     """
     Adaptive KL controller described in the paper:
@@ -136,11 +138,20 @@ def compute_grpo_outcome_advantage(
         Returns: `(torch.Tensor)`
             shape: (bs, response_length)
     """
-    scores = token_level_rewards.sum(dim=-1)
+    # # import pdb
+    # print("input token_level_rewards shape: ", token_level_rewards.shape)
+    # scores = token_level_rewards.sum(dim=-1)
+    # print("after sum, scores shape: ", scores.shape)
+    # print("top 10 token_level_rewards: ", token_level_rewards[:10])
+    # # print("response_mask shape: ", response_mask.shape)
+    # print("top 10 response_mask: ", response_mask[:10])
+    # print("index shape: ", index.shape)
+
 
     id2score = defaultdict(list)
     id2mean = {}
     id2std = {}
+    # pdb.set_trace()
 
     with torch.no_grad():
         bsz = scores.shape[0]
@@ -155,13 +166,18 @@ def compute_grpo_outcome_advantage(
                 id2std[idx] = torch.std(torch.tensor([id2score[idx]]))
             else:
                 raise ValueError(f"no score in prompt index: {idx}")
+        # print("id2mean: ", id2mean[index[0]])
+        # print("id2std: ", id2std[index[0]])
         for i in range(bsz):
             if norm_adv_by_std_in_grpo:
                 scores[i] = (scores[i] - id2mean[index[i]]) / (id2std[index[i]] + epsilon)
             else:
                 scores[i] = scores[i] - id2mean[index[i]]
         scores = scores.unsqueeze(-1) * response_mask
-
+    #     print("final scores shape: ", scores.shape)
+    #     # 打印前10个scores
+    #     print("top 10 scores: ", scores[:10])
+    # print("END compute_grpo_outcome_advantage")
     return scores, scores
 
 def compute_tapo_outcome_advantage(
@@ -187,7 +203,12 @@ def compute_tapo_outcome_advantage(
         returns: (bs, response_length)
     """
 
-
+    # print("input token_level_rewards shape: ", token_level_rewards.shape)
+    # print("top 10 token_level_rewards: ", token_level_rewards[:10])
+    # # print("response_mask shape: ", response_mask.shape)
+    # print("top 10 response_mask: ", response_mask[:10])
+    # print("index shape: ", index.shape)
+    # print("top 10 index: ", index[:10])
     with torch.no_grad():
         bsz = token_level_rewards.shape[0]
         advantages = torch.zeros_like(token_level_rewards)
@@ -196,8 +217,11 @@ def compute_tapo_outcome_advantage(
         group_rewards = defaultdict(list)
         for i in range(bsz):
             group_id = index[i]
-            valid_rewards = token_level_rewards[i][response_mask[i]]
+            valid_rewards = token_level_rewards[i] * response_mask[i]  # 使用乘法来mask
+            valid_rewards = valid_rewards[valid_rewards.nonzero().squeeze()]  # 只保留非零值
+            # print("valid_rewards: ", valid_rewards)
             group_rewards[group_id].extend(valid_rewards.tolist())
+
         
         # compute mean and std for tokens in each group
         group_stats = {}
@@ -207,19 +231,21 @@ def compute_tapo_outcome_advantage(
                 'mean': rewards_tensor.mean(),
                 'std': rewards_tensor.std() + epsilon
             }
-        
+        # print("group_stats: ", group_stats)
         # compute advantage for each token
         for i in range(bsz):
             group_id = index[i]
-            valid_mask = response_mask[i]
+            mask = response_mask[i]
             stats = group_stats[group_id]
-            # print("stats: ", stats)
-            # compute advantage
+            
             if norm_adv_by_std:
-                advantages[i][valid_mask] = (token_level_rewards[i][valid_mask] - stats['mean']) / stats['std']
+                advantages[i] = (token_level_rewards[i] - stats['mean']) * mask / stats['std']
             else:
-                advantages[i][valid_mask] = token_level_rewards[i][valid_mask] - stats['mean']
-        
+                advantages[i] = (token_level_rewards[i] - stats['mean']) * mask
+
+        # print("advantages shape: ", advantages.shape)
+        # #  打印前10个advantages
+        # print("top 10 advantages: ", advantages[:10])
     # check if advantage is nan
     if torch.isnan(advantages).any():
         warnings.warn(

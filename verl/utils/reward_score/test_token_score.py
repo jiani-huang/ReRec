@@ -109,7 +109,7 @@ def run_tests():
         Another great film is Star Wars (1977), which revolutionized special effects. The Matrix (1999) also changed cinema forever 
         with its innovative action sequences. Spider-Man brought superhero movies to a new level.""",
         ground_truth="Toy Story",
-        response_reward=-0.39999,
+        response_reward=-0.05,
     )
     
     # # 测试用例2：混合大小写和变体
