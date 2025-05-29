@@ -104,21 +104,21 @@ def run_tests():
 #         response_reward=-0.39999,        # 使用正常的reward值
 #     )
     # 测试用例1：电影评论
-    visualize_token_scores(
-        response_text="""The Lord of the Rings (2001) is a masterpiece of cinema. The story follows Frodo Baggins on an epic journey. 
-        Another great film is Star Wars (1977), which revolutionized special effects. The Matrix (1999) also changed cinema forever 
-        with its innovative action sequences. Spider-Man brought superhero movies to a new level.""",
-        ground_truth="Toy Story",
-        response_reward=-0.05,
-    )
+    # visualize_token_scores(
+    #     response_text="""The Lord of the Rings (2001) is a masterpiece of cinema. The story follows Frodo Baggins on an epic journey. 
+    #     Another great film is Star Wars (1977), which revolutionized special effects. The Matrix (1999) also changed cinema forever 
+    #     with its innovative action sequences. Spider-Man brought superhero movies to a new level.""",
+    #     ground_truth="Toy Story",
+    #     response_reward=-0.05,
+    # )
     
     # # 测试用例2：混合大小写和变体
-    # visualize_token_scores(
-    #     response_text="""Let's talk about some great sci-fi movies. STAR WARS changed everything when it came out, 
-    #     and later The Matrix showed us a whole new world of special effects. Some people prefer the original 
-    #     Star Wars trilogy, while others love The Matrix Reloaded. Even today, star wars remains influential.""",
-    #     ground_truth="Star Wars; The Matrix"
-    # )
+    visualize_token_scores(
+        response_text="""Let's talk about some great sci-fi movies. STAR WARS changed everything when it came out, 
+        and later The Matrix showed us a whole new world of special effects. Some people prefer the original 
+        Star Wars trilogy, while others love The Matrix Reloaded. Even today, star wars remains influential.""",
+        ground_truth="Star Wars; The Matrix"
+    )
     
     # # 测试用例3：带有噪声和无关文本
     # visualize_token_scores(
