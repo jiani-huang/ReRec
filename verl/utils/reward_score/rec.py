@@ -173,15 +173,46 @@ def think_expression_reward(solution_str: str) -> float:
     rewards = min(rewards, 1.0)
     return rewards
 
+def diversity_reward(solution_str: str, ground_truth: str) -> float:
+    rewards = 1.0  # 从1.0开始，根据多样性问题进行惩罚
     
+    # 1. 计算与ground truth的重叠惩罚
+    gt_items = set(ground_truth.split(';'))
+    gt_items = {re.sub(r'\s\(\d{4}\)$', '', item.strip().strip('\'').strip('"')).strip() for item in gt_items}
+    
+    # 计算ground truth items在solution中的占比
+    solution_lower = solution_str.lower()
+    total_chars = len(solution_str)
+    gt_chars_count = sum(len(item) * solution_lower.count(item_lower) for item, item_lower in zip(gt_items, [i.lower() for i in gt_items]))
+    gt_ratio = gt_chars_count / total_chars if total_chars > 0 else 0
+    rewards -= gt_ratio  # 线性惩罚：ground truth内容占比越高，惩罚越大
+    # print(f"gt_ratio: {gt_ratio}")
+    # 2. 计算答案内部token重复度惩罚
+    tokens = solution_str.split()
+    if tokens:
+        # 计算token的重复率
+        token_freq = {}
+        for token in tokens:
+            token = token.lower()
+            token_freq[token] = token_freq.get(token, 0) + 1
+        
+        # 计算重复率
+        repeat_ratio = 1 - (len(set(token.lower() for token in tokens)) / len(tokens)) 
+        
+        rewards -= 0.5 * (repeat_ratio)  # 线性惩罚
+        # print(f"repeat_ratio: {repeat_ratio}")
+    return rewards
 
-def compute_score(solution_str: str, ground_truth: str, score_type=['format','recommendation']) -> Dict[str, float]:
+
+
+def compute_score(solution_str: str, ground_truth: str, score_type=['format','recommendation','diversity']) -> Dict[str, float]:
     reward_weight = {
         'format': 0.1,
         'tool': 0.0,
         'recommendation': 0.7,
         'think_expression':0.0,
-        'think_length': 0.1
+        'think_length': 0.1,
+        'diversity': 0.2
     }
         
     solution_str = re.sub(r"\s*(<|>|/)\s*", r"\1", solution_str)  # handle qwen2.5vl-32b format
@@ -193,6 +224,7 @@ def compute_score(solution_str: str, ground_truth: str, score_type=['format','re
     reward_dict['think_expression'] = think_expression_reward(solution_str)
 
     reward_dict['recommendation'], all_recommendation_metrics = recommendation_reward(solution_str, ground_truth)
+    reward_dict['diversity'] = diversity_reward(solution_str, ground_truth)
     reward_dict.update(all_recommendation_metrics)
 
     overall = 0.0
@@ -206,6 +238,7 @@ def compute_score(solution_str: str, ground_truth: str, score_type=['format','re
         "precision": reward_dict['precision'],
         "recall": reward_dict['recall'],
         "f1": reward_dict['f1'],
+        "diversity": reward_dict['diversity']
     }
 
 def reward_func(data_source, solution_str, ground_truth, extra_info=None):

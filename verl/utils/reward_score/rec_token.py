@@ -3,6 +3,7 @@ from typing import List
 from transformers import PreTrainedTokenizer
 import re
 import warnings
+
 def _create_flexible_pattern(item: str) -> str:
     """
     创建灵活的匹配模式，处理以下情况：
@@ -18,6 +19,7 @@ def _create_flexible_pattern(item: str) -> str:
     # 处理空格
     item = re.sub(r'\\ ', r'\\s+', item)
     return item
+
 
 def compute_token_score(
     valid_response_ids: torch.Tensor,

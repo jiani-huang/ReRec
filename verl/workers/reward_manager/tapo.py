@@ -25,7 +25,7 @@ class TAPORewardManager:
     """The reward manager."""
 
     def __init__(self, tokenizer, num_examine, compute_score=None, compute_token_score=None, reward_fn_key="data_source", 
-                 min_token_reward_ratio=0.5, max_token_reward_ratio=1.0) -> None:
+                 min_token_reward_ratio=0.7, max_token_reward_ratio=1.0) -> None:
         self.tokenizer = tokenizer
         self.num_examine = num_examine  # the number of batches of decoded responses to print to the console
         self.compute_score = compute_score or _default_compute_score

@@ -79,8 +79,8 @@ def load_reward_manager(config, tokenizer, num_examine, **reward_kwargs):
         from verl.workers.reward_manager import TAPORewardManager
 
         reward_manager_cls = TAPORewardManager
-        min_token_reward_ratio = config.reward_model.get("min_token_reward_ratio", 0.5)
-        max_token_reward_ratio = config.reward_model.get("max_token_reward_ratio", 1.0)
+        min_token_reward_ratio = config.reward_model.tapo.get("min_token_reward_ratio", 0.7)
+        max_token_reward_ratio = config.reward_model.tapo.get("max_token_reward_ratio", 1.0)
     else:
         raise NotImplementedError
 
