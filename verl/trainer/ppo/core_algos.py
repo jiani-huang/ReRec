@@ -140,7 +140,7 @@ def compute_grpo_outcome_advantage(
     """
     # # import pdb
     # print("input token_level_rewards shape: ", token_level_rewards.shape)
-    # scores = token_level_rewards.sum(dim=-1)
+    scores = token_level_rewards.sum(dim=-1)
     # print("after sum, scores shape: ", scores.shape)
     # print("top 10 token_level_rewards: ", token_level_rewards[:10])
     # # print("response_mask shape: ", response_mask.shape)
