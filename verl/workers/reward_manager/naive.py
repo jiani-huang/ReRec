@@ -41,6 +41,7 @@ class NaiveRewardManager:
 
         reward_tensor = torch.zeros_like(data.batch["responses"], dtype=torch.float32)
         reward_extra_info = defaultdict(list)
+        dual_graph_enhanced = data.meta_info.get("dual_graph_enhanced", False)
 
         already_print_data_sources = {}
 
@@ -67,7 +68,7 @@ class NaiveRewardManager:
             data_source = data_item.non_tensor_batch[self.reward_fn_key]
 
             extra_info = data_item.non_tensor_batch.get("extra_info", None)
-
+            extra_info['dual_graph_enhanced'] = dual_graph_enhanced
             score = self.compute_score(
                 data_source=data_source,
                 solution_str=response_str,

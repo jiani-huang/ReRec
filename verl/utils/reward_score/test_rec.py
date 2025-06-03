@@ -14,7 +14,7 @@ def test_compute_score():
     # 测试用例2：正常推荐
     solution2 = """The Dark Knight是一部非常好的电影，我强烈推荐The Dark Knight，
     因为toy story真的很精彩。所以：
-    \\boxed{Toy Story}
+    \\boxed{Toy Story 2; Finding Nemo}
     """
     ground_truth2 = "Toy Story (1995); Babe (1995)"
     
@@ -22,7 +22,7 @@ def test_compute_score():
     solution3 = """这位用户似乎喜欢动作片。
     \\boxed{Speed; Mission Impossible; Die Hard}
     """
-    ground_truth3 = "The Godfather (1972); The Shawshank Redemption (1994)"
+    ground_truth3 = "The Godfather (1972); The Shawshank Redemption (1994); The node Lock, Stock & Two Smoking Barrels"
 
     # 测试用例4：只输出ground truth
     solution4 = "\\boxed{Toy Story (1995)}"
@@ -48,6 +48,6 @@ def test_compute_score():
         print(f"召回率: {scores['recall']:.3f}")
         print(f"F1分数: {scores['f1']:.3f}")
         print(f"多样性分数: {scores['diversity']:.3f}")
-
+        print(f"QAS分数: {scores['qas']:.3f}")
 if __name__ == "__main__":
     test_compute_score() 

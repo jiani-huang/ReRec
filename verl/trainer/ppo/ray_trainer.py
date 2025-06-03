@@ -519,6 +519,12 @@ class RayPPOTrainer:
         self._validate_config()
         self._create_dataloader(train_dataset, val_dataset, collate_fn, train_sampler)
 
+        # 初始化best checkpoints追踪器
+        self.best_checkpoints = []  # [(global_step, metric_value), ...]
+        self.val_metric_key = self.config.trainer.get("val_metric_key", "val-core/all/reward/mean@1")  # 用于判断模型好坏的指标
+        self.val_metric_mode = self.config.trainer.get("val_metric_mode", "max")  # 'max'或'min'
+        self.last_val_metrics = None  # 添加这行初始化
+
     def _validate_config(self):
         config = self.config
         # number of GPUs total
@@ -948,54 +954,95 @@ class RayPPOTrainer:
                 worker_group=self.actor_rollout_wg,
             )
 
+
+    def _update_best_checkpoints(self, global_step, metric_value):
+        """更新最佳checkpoint列表"""
+        max_keep = self.config.trainer.get("max_actor_ckpt_to_keep", 1)
+        
+        # 将当前checkpoint加入列表
+        self.best_checkpoints.append((global_step, metric_value))
+        
+        # 按指标值排序（考虑metric_mode）
+        self.best_checkpoints.sort(key=lambda x: x[1], reverse=(self.val_metric_mode == "max"))
+        
+        # 只保留最好的max_keep个
+        self.best_checkpoints = self.best_checkpoints[:max_keep]
+        
+        return global_step in [x[0] for x in self.best_checkpoints]
+
+    def _remove_old_checkpoint(self, global_step):
+        """删除不在最佳列表中的旧checkpoint"""
+        checkpoint_dir = os.path.join(self.config.trainer.default_local_dir, f"global_step_{global_step}")
+        if os.path.exists(checkpoint_dir):
+            import shutil
+            shutil.rmtree(checkpoint_dir)
+            print(f"已删除旧checkpoint: {checkpoint_dir}")
+
     def _save_checkpoint(self):
-        # path: given_path + `/global_step_{global_steps}` + `/actor`
-        local_global_step_folder = os.path.join(self.config.trainer.default_local_dir, f"global_step_{self.global_steps}")
-
-        print(f"local_global_step_folder: {local_global_step_folder}")
-        actor_local_path = os.path.join(local_global_step_folder, "actor")
-
-        actor_remote_path = None if self.config.trainer.default_hdfs_dir is None else os.path.join(self.config.trainer.default_hdfs_dir, f"global_step_{self.global_steps}", "actor")
-
-        remove_previous_ckpt_in_save = self.config.trainer.get("remove_previous_ckpt_in_save", False)
-        if remove_previous_ckpt_in_save:
-            print("Warning: remove_previous_ckpt_in_save is deprecated," + " set max_actor_ckpt_to_keep=1 and max_critic_ckpt_to_keep=1 instead")
-        max_actor_ckpt_to_keep = self.config.trainer.get("max_actor_ckpt_to_keep", None) if not remove_previous_ckpt_in_save else 1
-        max_critic_ckpt_to_keep = self.config.trainer.get("max_critic_ckpt_to_keep", None) if not remove_previous_ckpt_in_save else 1
-
-        self.actor_rollout_wg.save_checkpoint(actor_local_path, actor_remote_path, self.global_steps, max_ckpt_to_keep=max_actor_ckpt_to_keep)
-
-        if self.use_critic:
-            critic_local_path = os.path.join(local_global_step_folder, "critic")
-            critic_remote_path = None if self.config.trainer.default_hdfs_dir is None else os.path.join(self.config.trainer.default_hdfs_dir, f"global_step_{self.global_steps}", "critic")
-            self.critic_wg.save_checkpoint(critic_local_path, critic_remote_path, self.global_steps, max_ckpt_to_keep=max_critic_ckpt_to_keep)
-
-        # save dataloader
-        dataloader_local_path = os.path.join(local_global_step_folder, "data.pt")
-        dataloader_state_dict = self.train_dataloader.state_dict()
-        torch.save(dataloader_state_dict, dataloader_local_path)
-
-        # latest checkpointed iteration tracker (for atomic usage)
-        local_latest_checkpointed_iteration = os.path.join(self.config.trainer.default_local_dir, "latest_checkpointed_iteration.txt")
-        with open(local_latest_checkpointed_iteration, "w") as f:
-            f.write(str(self.global_steps))
+        """只在validation性能提升时保存checkpoint"""
+        if not hasattr(self, 'last_val_metrics') or not self.last_val_metrics:
+            return
+        
+        current_metric = self.last_val_metrics.get(self.val_metric_key)
+        if current_metric is None:
+            print(f"警告: 未找到验证指标 {self.val_metric_key}")
+            return
+        
+        # 判断是否需要保存当前checkpoint
+        should_save = self._update_best_checkpoints(self.global_steps, current_metric)
+        
+        if should_save:
+            print(f"发现更好的checkpoint，指标 {self.val_metric_key}: {current_metric}")
+            # 保存当前checkpoint
+            local_global_step_folder = os.path.join(self.config.trainer.default_local_dir, f"global_step_{self.global_steps}")
+            actor_local_path = os.path.join(local_global_step_folder, "actor")
+            actor_remote_path = None if self.config.trainer.default_hdfs_dir is None else os.path.join(
+                self.config.trainer.default_hdfs_dir, f"global_step_{self.global_steps}", "actor"
+            )
+            
+            self.actor_rollout_wg.save_checkpoint(actor_local_path, actor_remote_path, self.global_steps)
+            
+            if self.use_critic:
+                critic_local_path = os.path.join(local_global_step_folder, "critic")
+                critic_remote_path = None if self.config.trainer.default_hdfs_dir is None else os.path.join(
+                    self.config.trainer.default_hdfs_dir, f"global_step_{self.global_steps}", "critic"
+                )
+                self.critic_wg.save_checkpoint(critic_local_path, critic_remote_path, self.global_steps)
+            
+            # 保存dataloader状态
+            dataloader_local_path = os.path.join(local_global_step_folder, "data.pt")
+            dataloader_state_dict = self.train_dataloader.state_dict()
+            torch.save(dataloader_state_dict, dataloader_local_path)
+            
+            # 更新latest checkpointed iteration
+            local_latest_checkpointed_iteration = os.path.join(self.config.trainer.default_local_dir, "latest_checkpointed_iteration.txt")
+            with open(local_latest_checkpointed_iteration, "w") as f:
+                f.write(str(self.global_steps))
+            
+            print(f"已保存当前checkpoint到 {local_global_step_folder}")
+        
+        # 清理不在最佳列表中的旧checkpoint
+        all_checkpoints = [d for d in os.listdir(self.config.trainer.default_local_dir) if d.startswith("global_step_")]
+        for ckpt in all_checkpoints:
+            step = int(ckpt.split("_")[-1])
+            if step not in [x[0] for x in self.best_checkpoints]:
+                self._remove_old_checkpoint(step)
 
     def _load_checkpoint(self):
         if self.config.trainer.resume_mode == "disable":
             return 0
 
-        # load from hdfs
-        if self.config.trainer.default_hdfs_dir is not None:
-            raise NotImplementedError("load from hdfs is not implemented yet")
-        else:
-            checkpoint_folder = self.config.trainer.default_local_dir  # TODO: check path
-            if not os.path.isabs(checkpoint_folder):
-                working_dir = os.getcwd()
-                checkpoint_folder = os.path.join(working_dir, checkpoint_folder)
-            global_step_folder = find_latest_ckpt_path(checkpoint_folder)  # None if no latest
-
         # find global_step_folder
         if self.config.trainer.resume_mode == "auto":
+            # load from hdfs
+            if self.config.trainer.default_hdfs_dir is not None:
+                raise NotImplementedError("load from hdfs is not implemented yet")
+            else:
+                checkpoint_folder = self.config.trainer.default_local_dir  # TODO: check path
+                if not os.path.isabs(checkpoint_folder):
+                    working_dir = os.getcwd()
+                    checkpoint_folder = os.path.join(working_dir, checkpoint_folder)
+                global_step_folder = find_latest_ckpt_path(checkpoint_folder)  # None if no latest
             if global_step_folder is None:
                 print("Training from scratch")
                 return 0
@@ -1226,6 +1273,9 @@ class RayPPOTrainer:
                             reward_tensor = self.rm_wg.compute_rm_score(batch)
                             batch = batch.union(reward_tensor)
 
+                        # whether the reward function is dual graph enhanced
+                        batch.meta_info['dual_graph_enhanced'] = self.config.custom_reward_function.dual_graph_enhanced
+                        print(f"[INFO] Dual graph enhanced: {batch.meta_info['dual_graph_enhanced']}")
                         if self.config.reward_model.launch_reward_fn_async:
                             future_reward = compute_reward_async.remote(batch, self.config, self.tokenizer)
                         else:
@@ -1358,10 +1408,10 @@ class RayPPOTrainer:
                     if self.val_reward_fn is not None and self.config.trainer.test_freq > 0 and (is_last_step or self.global_steps % self.config.trainer.test_freq == 0):
                         with _timer("testing", timing_raw):
                             val_metrics: dict = self._validate()
-                            if is_last_step:
-                                last_val_metrics = val_metrics
+                            self.last_val_metrics = val_metrics  # 这里首次赋值
                         metrics.update(val_metrics)
 
+                    # 在验证后尝试保存checkpoint
                     if self.config.trainer.save_freq > 0 and (is_last_step or self.global_steps % self.config.trainer.save_freq == 0):
                         with _timer("save_checkpoint", timing_raw):
                             self._save_checkpoint()
