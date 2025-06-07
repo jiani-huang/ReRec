@@ -525,6 +525,17 @@ class RayPPOTrainer:
         self.val_metric_mode = self.config.trainer.get("val_metric_mode", "max")  # 'max'或'min'
         self.last_val_metrics = None  # 添加这行初始化
 
+        from verl.utils.tracking import Tracking
+
+        self.logger = Tracking(
+            project_name=self.config.trainer.project_name,
+            experiment_name=self.config.trainer.experiment_name,
+            default_backend=self.config.trainer.logger,
+            config=OmegaConf.to_container(self.config, resolve=True),
+        )
+
+        self.global_steps = 0
+
     def _validate_config(self):
         config = self.config
         # number of GPUs total
@@ -727,7 +738,7 @@ class RayPPOTrainer:
 
         print(f"Dumped generations to {filename}")
 
-    def _maybe_log_val_generations(self, inputs, outputs, scores):
+    def _maybe_log_val_generations(self, inputs, outputs, labels, scores):
         """Log a table of validation samples to the configured logger (wandb or swanlab)"""
 
         generations_to_log = self.config.trainer.log_val_generations
@@ -738,7 +749,7 @@ class RayPPOTrainer:
         import numpy as np
 
         # Create tuples of (input, output, score) and sort by input text
-        samples = list(zip(inputs, outputs, scores))
+        samples = list(zip(inputs, outputs, labels, scores))
         samples.sort(key=lambda x: x[0])  # Sort by input text
 
         # Use fixed random seed for deterministic shuffling
@@ -751,42 +762,42 @@ class RayPPOTrainer:
         # Log to each configured logger
         self.validation_generations_logger.log(self.config.trainer.logger, samples, self.global_steps)
 
+    def _log_val_metrics(self, val_metrics: Dict[str, Any]) -> None:
+        """Log validation metrics"""
+        # calculate average metrics for each category
+        assert len(val_metrics) > 0, "No category metrics to log"
+        category_averages = {}
+        
+        
+        for category, metrics_list in val_metrics.items():
+            print(f"Category: {category}, Metrics: {metrics_list}")
+            metrics = metrics_list[0].keys()  # Get the keys from the first dictionary in the list
+            category_averages[category] = {metric: np.mean([d[metric] for d in metrics_list]) for metric in metrics}
+            print(f"Category: {category}, Metrics: {category_averages[category]}")
+        
+        # Log the average metrics for each category
+        for category, avg_metrics in category_averages.items():
+            self.logger.log(data={f"val/{category}/{k}": v for k, v in avg_metrics.items()}, step=self.global_steps)
+
     def _validate(self):
-        data_source_lst = []
-        reward_extra_infos_dict: dict[str, list] = defaultdict(list)
-
+        reward_tensor_lst = []
         # Lists to collect samples for the table
-        sample_inputs = []
-        sample_outputs = []
-        sample_scores = []
-
-        for test_data in self.val_dataloader:
-            test_batch = DataProto.from_single_dict(test_data)
-
-            # repeat test batch
-            test_batch = test_batch.repeat(repeat_times=self.config.actor_rollout_ref.rollout.val_kwargs.n, interleave=True)
-
-            # we only do validation on rule-based rm
-            if self.config.reward_model.enable and test_batch[0].non_tensor_batch["reward_model"]["style"] == "model":
-                return {}
-
+        sample_inputs, sample_outputs, sample_labels, sample_scores, sample_metrics = [], [], [], [], []
+        reward_metrics_lst = defaultdict(list)
+        category_metrics = defaultdict(list)  
+        
+        for batch_dict in self.val_dataloader:
+            # print("length of batch_dict: ", batch_dict[list(batch_dict.keys())[0]].shape)
+            test_batch = DataProto.from_single_dict(batch_dict)
             # Store original inputs
             input_ids = test_batch.batch["input_ids"]
-            # TODO: Can we keep special tokens except for padding tokens?
             input_texts = [self.tokenizer.decode(ids, skip_special_tokens=True) for ids in input_ids]
             sample_inputs.extend(input_texts)
 
-            batch_keys_to_pop = ["input_ids", "attention_mask", "position_ids"]
-            non_tensor_batch_keys_to_pop = ["raw_prompt_ids"]
-            if "multi_modal_inputs" in test_batch.non_tensor_batch:
-                non_tensor_batch_keys_to_pop.extend(["multi_modal_data", "multi_modal_inputs"])
-            if "raw_prompt" in test_batch.non_tensor_batch:
-                non_tensor_batch_keys_to_pop.append("raw_prompt")
-            if "tools_kwargs" in test_batch.non_tensor_batch:
-                non_tensor_batch_keys_to_pop.append("tools_kwargs")
+            
             test_gen_batch = test_batch.pop(
-                batch_keys=batch_keys_to_pop,
-                non_tensor_batch_keys=non_tensor_batch_keys_to_pop,
+                batch_keys=["input_ids", "attention_mask", "position_ids"],
+                non_tensor_batch_keys=["raw_prompt_ids"],
             )
 
             test_gen_batch.meta_info = {
@@ -798,83 +809,61 @@ class RayPPOTrainer:
             }
             print(f"test_gen_batch meta info: {test_gen_batch.meta_info}")
 
-            # pad to be divisible by dp_size
-            test_gen_batch_padded, pad_size = pad_dataproto_to_divisor(test_gen_batch, self.actor_rollout_wg.world_size)
-            if not self.async_rollout_mode:
-                test_output_gen_batch_padded = self.actor_rollout_wg.generate_sequences(test_gen_batch_padded)
-            else:
-                self.async_rollout_manager.wake_up()
-                test_output_gen_batch_padded = self.async_rollout_manager.generate_sequences(test_gen_batch_padded)
-                self.async_rollout_manager.sleep()
-
-            # unpad
-            test_output_gen_batch = unpad_dataproto(test_output_gen_batch_padded, pad_size=pad_size)
-            print("validation generation end")
+            test_gen_batch, pad_size = pad_dataproto_to_divisor(test_gen_batch, self.actor_rollout_wg.world_size)
+            
+            test_output_gen_batch = self.actor_rollout_wg.generate_sequences(test_gen_batch)
+            test_output_gen_batch = unpad_dataproto(test_output_gen_batch, pad_size=pad_size)
 
             # Store generated outputs
             output_ids = test_output_gen_batch.batch["responses"]
             output_texts = [self.tokenizer.decode(ids, skip_special_tokens=True) for ids in output_ids]
             sample_outputs.extend(output_texts)
-
+            
+            reward_model_data = test_batch.non_tensor_batch["reward_model"]
+            sample_labels.extend([data["ground_truth"] for data in reward_model_data])
+                
             test_batch = test_batch.union(test_output_gen_batch)
 
             # evaluate using reward_function
             result = self.val_reward_fn(test_batch, return_dict=True)
             reward_tensor = result["reward_tensor"]
-            
-            # 获取有效的mask
+            reward_metrics = result["reward_extra_info"]
             max_response_length = test_batch.batch["responses"].shape[-1]
             response_mask = test_batch.batch["attention_mask"][:, -max_response_length:].bool()
-            
-            # 将无效位置设置为-inf
-            scores_tensor = reward_tensor.clone()
-            scores_tensor.masked_fill_(~response_mask, float('-inf'))
+            # 将无效位置设置为-inf,兼容tapo和grpo
+            reward_tensor.masked_fill_(~response_mask, float('-inf'))
+            reward_tensor_lst.append(reward_tensor)
             
             # 取有效部分的最大值
-            scores = scores_tensor.max(-1).values.cpu().tolist()
+            scores = reward_tensor.max(-1).values.cpu().tolist()
 
+            # Store scores
+            # if self.config.reward_model.reward_manager == "tapo":
+            #     # value为reward_metrics中的score
+            #     scores = [reward_metrics["score"][i] for i in range(len(reward_metrics["score"]))]
+            # else:
+            #     scores = reward_tensor.sum(-1).cpu().tolist()
             sample_scores.extend(scores)
 
-            reward_extra_infos_dict["reward"].extend(scores)
-            if "reward_extra_info" in result:
-                for key, lst in result["reward_extra_info"].items():
-                    reward_extra_infos_dict[key].extend(lst)
+            for key, value in reward_metrics.items():
+                reward_metrics_lst[key].extend(value)
 
-            data_source_lst.append(test_batch.non_tensor_batch.get("data_source", ["unknown"] * reward_tensor.shape[0]))
+            # Process category-based metrics
+            if "extra_info" in test_batch.non_tensor_batch:
 
-        self._maybe_log_val_generations(inputs=sample_inputs, outputs=sample_outputs, scores=sample_scores)
-
-        # dump generations
-        val_data_dir = self.config.trainer.get("validation_data_dir", None)
-        if val_data_dir:
-            self._dump_generations(
-                inputs=sample_inputs,
-                outputs=sample_outputs,
-                scores=sample_scores,
-                reward_extra_infos_dict=reward_extra_infos_dict,
-                dump_path=val_data_dir,
-            )
-
-        for key_info, lst in reward_extra_infos_dict.items():
-            assert len(lst) == 0 or len(lst) == len(sample_scores), f"{key_info}: {len(lst)=}, {len(sample_scores)=}"
-
-        data_sources = np.concatenate(data_source_lst, axis=0)
-
-        data_src2var2metric2val = process_validation_metrics(data_sources, sample_inputs, reward_extra_infos_dict)
-        metric_dict = {}
-        for data_source, var2metric2val in data_src2var2metric2val.items():
-            core_var = "acc" if "acc" in var2metric2val else "reward"
-            for var_name, metric2val in var2metric2val.items():
-                n_max = max([int(name.split("@")[-1].split("/")[0]) for name in metric2val.keys()])
-                for metric_name, metric_val in metric2val.items():
-                    if (var_name == core_var) and any(metric_name.startswith(pfx) for pfx in ["mean", "maj", "best"]) and (f"@{n_max}" in metric_name):
-                        metric_sec = "val-core"
-                    else:
-                        metric_sec = "val-aux"
-                    pfx = f"{metric_sec}/{data_source}/{var_name}/{metric_name}"
-                    metric_dict[pfx] = metric_val
-
-        return metric_dict
+                # iterate over test_batch
+                for i, extra_info in enumerate(test_batch.non_tensor_batch["extra_info"]):
+                    category = extra_info["category"]
+                    metrics_dict = {k: v[i] for k, v in reward_metrics.items()}
+                    category_metrics[category].append(metrics_dict)
+        
+        self._log_val_metrics(category_metrics)
+        reward_metrics = [str(reward_dict) for reward_dict in reward_metrics]
+        sample_metrics.extend(reward_metrics)
+        self._maybe_log_val_generations(sample_inputs, sample_outputs, sample_labels, sample_scores)
+        reward_score = torch.cat(reward_tensor_lst, dim=0).max(-1).values.mean().item()
+        val_reward_metrics = {f"val/{key}": value for key, value in reduce_metrics(reward_metrics_lst).items()}
+        return {"val/reward_score": reward_score, **val_reward_metrics}
 
     def init_workers(self):
         """Init resource pool and worker group"""
@@ -1153,29 +1142,26 @@ class RayPPOTrainer:
         """
         from omegaconf import OmegaConf
 
-        from verl.utils.tracking import Tracking
+        logger = self.logger
 
-        logger = Tracking(
-            project_name=self.config.trainer.project_name,
-            experiment_name=self.config.trainer.experiment_name,
-            default_backend=self.config.trainer.logger,
-            config=OmegaConf.to_container(self.config, resolve=True),
-        )
-
-        self.global_steps = 0
+        
 
         # load checkpoint before doing anything
         self._load_checkpoint()
 
         # perform validation before training
         # currently, we only support validation using the reward_function.
+        print("val before train: ", self.config.trainer.get("val_before_train", True))
+        assert self.val_reward_fn is not None 
         if self.val_reward_fn is not None and self.config.trainer.get("val_before_train", True):
+            print("Start validation before training")
             val_metrics = self._validate()
             assert val_metrics, f"{val_metrics=}"
             pprint(f"Initial validation metrics: {val_metrics}")
             logger.log(data=val_metrics, step=self.global_steps)
             if self.config.trainer.get("val_only", False):
                 return
+            print("End validation, start training!")
 
         # add tqdm
         progress_bar = tqdm(total=self.total_training_steps, initial=self.global_steps, desc="Training Progress")
@@ -1390,7 +1376,7 @@ class RayPPOTrainer:
                             max_response_length = batch.batch["responses"].shape[-1]
                             response_mask = batch.batch["attention_mask"][:, -max_response_length:].bool()
                             
-                            # 将无效位置设置为-inf
+                            # 将无效位置设置为-inf,兼容tapo和grpo
                             scores_tensor = batch.batch["token_level_scores"].clone()
                             scores_tensor.masked_fill_(~response_mask, float('-inf'))
                             

@@ -223,7 +223,7 @@ class vLLMRollout(BaseRollout):
                 prompts=None,  # because we have already convert it to prompt token id
                 sampling_params=self.sampling_params,
                 prompt_token_ids=idx_list,
-                use_tqdm=True,
+                use_tqdm=False,
             )
 
             # TODO(sgm): disable logprob when recompute_log_prob is enable

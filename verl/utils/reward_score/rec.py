@@ -13,10 +13,10 @@
 # limitations under the License.
 
 import re
+import numpy as np
 from sklearn.metrics import precision_score, recall_score
 from typing import Dict, List
-import numpy as np
-import networkx as nx
+
 
 def get_movie_titles(movies):
 
@@ -79,59 +79,69 @@ def format_reward(solution_str):
     # return reward
     
 
-def calculate_recommendation_metrics(recommendation, ground_truth):
-    """Calculate precision, recall, and f1 score for recommendations.
+def calculate_recommendation_metrics(recommendation, ground_truth, k=5):
+    """Calculate precision@k, recall@k, f1@k and ndcg@k for recommendations.
     
     Args:
         recommendation: list of recommended items
         ground_truth: list of ground truth items
+        k: number of top items to consider
         
     Returns:
-        dict: Dictionary containing precision, recall, and f1 scores
+        dict: Dictionary containing precision@k, recall@k, f1@k and ndcg@k scores
     """
-    # Convert recommendation and ground_truth to binary arrays
-    all_items = set(recommendation) | set(ground_truth)
-    y_true = [1 if item in ground_truth else 0 for item in all_items]
-    y_pred = [1 if item in recommendation else 0 for item in all_items]
-
-    prec = precision_score(y_true, y_pred)
-    rec = recall_score(y_true, y_pred)
-    f1 = 2 * (prec * rec) / (prec + rec) if (prec + rec) > 0 else 0.0
+    # 只取前k个推荐
+    recommendation = list(set(recommendation))[:k]
+    ground_truth = list(set(ground_truth))
+    
+    # 计算precision@k
+    hits = sum(1 for item in recommendation if item in ground_truth)
+    precision_at_k = hits / k if k > 0 else 0.0
+    
+    # 计算recall@k
+    recall_at_k = hits / len(ground_truth) if len(ground_truth) > 0 else 0.0
+    
+    # 计算f1@k
+    f1_at_k = 2 * (precision_at_k * recall_at_k) / (precision_at_k + recall_at_k) if (precision_at_k + recall_at_k) > 0 else 0.0
+    
+    # 计算ndcg@k
+    dcg = 0.0
+    idcg = 0.0
+    
+    # 计算DCG
+    for i, item in enumerate(recommendation):
+        if item in ground_truth:
+            dcg += 1.0 / np.log2(i + 2)  # i+2 because log2(1) = 0
+            
+    # 计算IDCG (理想情况下的DCG)
+    for i in range(min(len(ground_truth), k)):
+        idcg += 1.0 / np.log2(i + 2)
+        
+    ndcg_at_k = dcg / idcg if idcg > 0 else 0.0
 
     return {
-        'precision': prec,
-        'recall': rec,
-        'f1': f1
+        'precision@k': precision_at_k,
+        'recall@k': recall_at_k,
+        'f1@k': f1_at_k,
+        'ndcg@k': ndcg_at_k
     }
 
 
-def recommendation_reward(solution_str, ground_truth, metrics='f1'):
+def recommendation_reward(solution_str, ground_truth, metrics='ndcg@k', k=5):
     """Recommendation reward for the solution string.
        ground_truth: ground truth recommended items
-       metrics: precision, recall, f1
+       metrics: precision@k, recall@k, f1@k, ndcg@k
+       k: number of top items to consider
     """
     
     recommendation = extract_recommendation(solution_str=solution_str)
     if recommendation is None:
-        return -0.5, {'precision': 0.0, 'recall': 0.0, 'f1': 0.0}
-
+        return -0.5, {'precision@k': 0.0, 'recall@k': 0.0, 'f1@k': 0.0, 'ndcg@k': 0.0}
     recommendation = get_movie_titles(recommendation.split(';'))
     ground_truth = get_movie_titles(ground_truth.split(';'))
-
-    metric_scores = calculate_recommendation_metrics(recommendation, ground_truth)
-    # metric_scores['recommendation'] = metric_scores[metrics] * 10 # NOTE: scale up the reward
+    metric_scores = calculate_recommendation_metrics(recommendation, ground_truth, k=k)
     metric_scores['recommendation'] = metric_scores[metrics]
 
-    # # hit
-    # hit_score = 0.0
-    # for item in ground_truth:
-    #     if item in solution_str:
-    #         hit_score += 1.0
-    # hit_score = hit_score / len(ground_truth)
-    # metric_scores['hit'] = hit_score
-    # metric_scores['recommendation'] = max(hit_score, metric_scores[metrics])
-
-    
     if metrics not in metric_scores:
         raise NotImplementedError(f"Metric '{metrics}' not implemented")
         
@@ -186,7 +196,8 @@ def diversity_reward(solution_str: str, ground_truth: str) -> float:
     total_chars = len(solution_str)
     gt_chars_count = sum(len(item) * solution_lower.count(item_lower) for item, item_lower in zip(gt_items, [i.lower() for i in gt_items]))
     gt_ratio = gt_chars_count / total_chars if total_chars > 0 else 0
-    rewards -= gt_ratio * 3 # 线性惩罚：ground truth内容占比越高，惩罚越大
+    gt_penalty = 1 / (1 + np.exp(-5 * (gt_ratio - 0.5)))  # 使用sigmoid函数，中心点在0.5
+    rewards -= gt_penalty
     # print(f"gt_ratio: {gt_ratio}")
     # 2. 计算答案内部token重复度惩罚
     tokens = solution_str.split()
@@ -200,140 +211,36 @@ def diversity_reward(solution_str: str, ground_truth: str) -> float:
         # 计算重复率
         repeat_ratio = 1 - (len(set(token.lower() for token in tokens)) / len(tokens)) 
         
-        rewards -= 0.5 * (repeat_ratio)  # 线性惩罚
+        repeat_penalty = 1 / (1 + np.exp(-5 * (repeat_ratio - 0.5)))  # 使用sigmoid函数，中心点在0.5
+        rewards -= repeat_penalty
         # print(f"repeat_ratio: {repeat_ratio}")
     
     # 3. 对于过短的solution，给予惩罚
-    min_expected_length = 512
-    if len(solution_str) < min_expected_length:
-        rewards -= 0.5 * (min_expected_length - len(solution_str)) / min_expected_length
-    
+    # min_expected_length = 512
+    # if len(solution_str) < min_expected_length:
+    #     rewards -= 0.5 * (min_expected_length - len(solution_str)) / min_expected_length
+    rewards = max(rewards, 0.0)
     return rewards
 
-
-
-def compute_qas(G, recommended_item, target_items, epsilon=0.01):
-    """
-    Compute Query Alignment Score (QAS) for a recommended item against target items.
-    
-    Args:
-        G (nx.Graph): Bipartite item-attribute graph.
-        recommended_item (str): The recommended item.
-        target_items (set/list): Set of target items.
-        epsilon (float): Small constant for inverse degree centrality.
-        
-    Returns:
-        float: QAS value.
-    """
-    def get_attribute_neighborhood(G, items, mode='recommendation'):
-        """
-        获取与items相连的属性集合
-        
-        Args:
-            G (nx.Graph): Bipartite item-attribute graph.
-            items: Single item (str) or set of items (set/list).
-            mode (str): 'recommendation' 或 'target'，用于区分不同的处理模式
-                - 'recommendation': 返回推荐item的所有属性
-                - 'target': 返回target items的共享属性
-            
-        Returns:
-            set: 根据mode返回相应的属性集合
-        """
-        if isinstance(items, str):
-            items = {items}
-        
-        if mode == 'recommendation':
-            # 推荐模式：返回所有属性
-            attributes = set()
-            for item in items:
-                attributes.update(G.neighbors(item))
-            return attributes
-        else:  # mode == 'target'
-            # 目标模式：返回共享属性
-            shared_attributes = None
-            for item in items:
-                if item not in G.nodes:
-                    # print(f"item not in G.nodes: {item}")
-                    continue
-                item_attributes = set(G.neighbors(item))
-                if shared_attributes is None:
-                    shared_attributes = item_attributes
-                else:
-                    shared_attributes = shared_attributes.intersection(item_attributes)
-            return shared_attributes if shared_attributes is not None else set()
-        
-    
-    if recommended_item not in G.nodes:
-        # print(f"recommended_item not in G.nodes: {recommended_item}")
-        return -1
-    # Get attribute neighborhoods
-    A_rec = get_attribute_neighborhood(G, recommended_item)
-    # print(f"A_rec: {A_rec}")
-    A_target = get_attribute_neighborhood(G, target_items, mode='target')
-    # print(f"A_target: {A_target}")
-    # Get shared attributes
-    shared_attributes = A_rec.intersection(A_target)
-    # print(f"shared_attributes: {shared_attributes}")
-    # Compute weights for all attributes in A_target
-    # weights = compute_attribute_weights(G, A_target, epsilon)
-    
-    # # Compute numerator and denominator
-    # numerator = sum(weights[attr] for attr in shared_attributes)
-    # denominator = sum(weights[attr] for attr in A_target)
-
-    numerator = len(shared_attributes)
-    denominator = len(A_target)
-    
-    # Avoid division by zero
-    if denominator == 0:
-        return 0.0
-    return numerator / denominator
+import requests
 
 def compute_qas_score(solution_str: str, ground_truth: str) -> float:
-    """
-    计算推荐答案与目标答案之间的 Query Alignment Score (QAS)
-    
-    Args:
-        solution_str (str): 包含推荐电影的答案字符串
-        ground_truth (str): 包含目标电影的字符串，以分号分隔
-        
-    Returns:
-        float: 平均 QAS 值
-    """
-    
-    # 提取推荐电影和目标电影
-    recommendation = extract_recommendation(solution_str)
-    if recommendation is None:
+    response = requests.post(
+        "http://localhost:8001/compute_qas",
+        json={
+            "solution_str": solution_str,
+            "ground_truth": ground_truth
+        }
+    )
+    # print(f"response: {response}")
+    if response.status_code == 200:
+        return response.json()["qas_score"]
+    else:
+        print(f"Failed to compute QAS: {response.text}")
         return 0
-        
-    recommended_items = get_movie_titles(recommendation.split(';'))
-    target_items = get_movie_titles(ground_truth.split(';'))   
     
-    # 加载图
-    G = nx.read_gexf('data/item_attribute_graph.gexf')
-    
-    # 计算每个推荐电影的QAS并取平均值
-    qas_scores = []
-    for rec_item in recommended_items:
-        qas = compute_qas(G, rec_item, target_items)
-        qas_scores.append(qas)
 
-    
-    # 如果没有有效的QAS分数，返回0
-    if not qas_scores or all(qas==-1 for qas in qas_scores):
-        return 0
-        
-    # 对于QAS为-1的，将其设为非-1的平均值
-    non_negative_qas_scores = [qas for qas in qas_scores if qas>=0]
-    avg_qas = sum(non_negative_qas_scores) / len(non_negative_qas_scores)
-    for qas in qas_scores:
-        if qas==-1:
-            qas_scores[qas_scores.index(qas)] = avg_qas
-            
-    assert all(qas>=0 for qas in qas_scores)
-    return sum(qas_scores) / len(qas_scores)
-
-def compute_score(solution_str: str, ground_truth: str, score_type=['format','recommendation','diversity']) -> Dict[str, float]:
+def compute_score(solution_str: str, ground_truth: str, score_type=['format','recommendation'], k=5) -> Dict[str, float]:
     reward_weight = {
         'format': 0.1,
         'tool': 0.0,
@@ -348,13 +255,13 @@ def compute_score(solution_str: str, ground_truth: str, score_type=['format','re
     
     reward_dict = {}
     reward_dict['format'] = format_reward(solution_str)
-    # reward_dict['tool'] = tool_reward(solution_str)
     reward_dict['think_length'] = think_length_reward(solution_str)
     reward_dict['think_expression'] = think_expression_reward(solution_str)
 
-    reward_dict['recommendation'], all_recommendation_metrics = recommendation_reward(solution_str, ground_truth)
+    reward_dict['recommendation'], all_recommendation_metrics = recommendation_reward(solution_str, ground_truth, k=k)
     reward_dict['diversity'] = diversity_reward(solution_str, ground_truth)
-    reward_dict['qas'] = compute_qas_score(solution_str, ground_truth)
+    if 'qas' in score_type:
+        reward_dict['qas'] = compute_qas_score(solution_str, ground_truth)
 
     reward_dict.update(all_recommendation_metrics)
 
@@ -362,21 +269,25 @@ def compute_score(solution_str: str, ground_truth: str, score_type=['format','re
     for k,v in reward_weight.items():
         if k in score_type:
             overall += v * reward_dict[k]
-
-    return {
+    
+    return_dict = {
         "score": overall,
         "format": reward_dict['format'],
-        "precision": reward_dict['precision'],
-        "recall": reward_dict['recall'],
-        "f1": reward_dict['f1'],
+        "precision@k": reward_dict['precision@k'],
+        "recall@k": reward_dict['recall@k'],
+        "f1@k": reward_dict['f1@k'],
+        "ndcg@k": reward_dict['ndcg@k'],
         "diversity": reward_dict['diversity'],
-        "qas": reward_dict['qas']
     }
+    if 'qas' in score_type:
+        return_dict['qas'] = reward_dict['qas']
+    return return_dict
 
 
-def reward_func(data_source, solution_str, ground_truth, extra_info=None):
+
+def reward_func(data_source, solution_str, ground_truth, extra_info=None, k=5):
     if 'dual_graph_enhanced' in extra_info and extra_info['dual_graph_enhanced']:
-        return compute_score(solution_str, ground_truth, score_type=['format','recommendation','diversity','qas'])
+        return compute_score(solution_str, ground_truth, score_type=['format','recommendation','qas','diversity'], k=k)
     else:
-        return compute_score(solution_str, ground_truth, score_type=['format','recommendation','diversity'])
+        return compute_score(solution_str, ground_truth, score_type=['format','recommendation','diversity'], k=k)
 

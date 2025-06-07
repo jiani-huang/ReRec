@@ -28,6 +28,7 @@ def compute_token_score(
     tokenizer: PreTrainedTokenizer,
     min_token_reward_ratio: float = 0.5,
     max_token_reward_ratio: float = 1.0,
+    mode: str = "decrease",
 ) -> tuple[torch.Tensor, list]:
     """
     计算每个token的reward分数。
@@ -39,9 +40,34 @@ def compute_token_score(
         tokenizer: 用于token解码的tokenizer
         min_token_reward_ratio: token reward的最小比例
         max_token_reward_ratio: token reward的最大比例
+        mode: 评分模式，可选 "decrease" 或 "rule"
         
     Returns:
         tuple[torch.Tensor, list]: 每个token的reward分数和token位置
+    """
+    if mode == "decrease":
+        return compute_token_score_decrease(
+            valid_response_ids, ground_truth, response_reward, 
+            tokenizer, min_token_reward_ratio, max_token_reward_ratio
+        )
+    elif mode == "rule":
+        return compute_token_score_rule(
+            valid_response_ids, ground_truth, response_reward,
+            tokenizer, min_token_reward_ratio, max_token_reward_ratio
+        )
+    else:
+        raise ValueError(f"Unknown mode: {mode}")
+
+def compute_token_score_decrease(
+    valid_response_ids: torch.Tensor,
+    ground_truth: str,
+    response_reward: float,
+    tokenizer: PreTrainedTokenizer,
+    min_token_reward_ratio: float = 0.5,
+    max_token_reward_ratio: float = 1.0,
+) -> tuple[torch.Tensor, list]:
+    """
+    使用decrease模式计算每个token的reward分数。
     """
     # 将ground truth转换为items列表
     gt_items = [item.strip() for item in ground_truth.split(";") if item.strip()]
@@ -84,7 +110,6 @@ def compute_token_score(
             char_to_token_map.append(token_idx)
             current_pos += 1
     
-
     # 将字符位置转换为token位置
     token_positions = []
     for start_char, end_char in gt_positions:
@@ -93,8 +118,6 @@ def compute_token_score(
             end_token = char_to_token_map[end_char - 1] + 1
             token_positions.append((start_token, end_token))
         else:
-            # print(f"Warning: Position {start_char}:{end_char} out of range (map length: {len(char_to_token_map)})")
-            # 如果位置超出范围，可以选择使用最近的有效位置
             if start_char >= len(char_to_token_map):
                 start_char = len(char_to_token_map) - 1
             if end_char > len(char_to_token_map):
@@ -104,13 +127,11 @@ def compute_token_score(
                 end_token = char_to_token_map[end_char - 1] + 1
                 token_positions.append((start_token, end_token))
     
-    
     # 计算每个token的reward
-    # 首先计算所有token到最近gt token的距离
     all_min_distances = []
     
     for token_idx in range(len(valid_response_ids)):
-        min_distance = float('inf') # NOTE:if token_positions is empty, min_distance is inf, which will lead to nan values in token_scores
+        min_distance = float('inf')
         for start_token, end_token in token_positions:
             if start_token <= token_idx < end_token:
                 min_distance = 0
@@ -122,8 +143,6 @@ def compute_token_score(
             min_distance = min(min_distance, distance)
         all_min_distances.append(min_distance)
     
-    # 使用实际的最大距离作为max_distance
-    # print("all_min_distances: ", all_min_distances)
     max_distance = max(all_min_distances)
     
     # 计算每个token的reward
@@ -141,49 +160,132 @@ def compute_token_score(
         
         token_scores[token_idx] = ratio * response_reward
 
-
-    # if torch.isnan(token_scores).any():
-    #     print("\n=== NaN Detection Debug Info ===")
-    #     print(f"Response string: {response_str}")
-    #     print(f"Ground truth: {ground_truth}")
-    #     print(f"Response reward: {response_reward}")
-    #     print("\nNaN tokens details:")
-        
-        # # 获取所有token及其解码结果
-        # tokens = [tokenizer.decode([id_]) for id_ in valid_response_ids]
-        
-        # # 找出所有NaN的位置
-        # nan_indices = torch.where(torch.isnan(token_scores))[0]
-        
-        # for idx in nan_indices:
-        #     token = tokens[idx]
-        #     # 找出这个token在原始字符串中的位置
-        #     token_start_char = 0
-        #     current_token_idx = 0
-            
-        #     # 重建token在原始字符串中的位置
-        #     for char_idx, _ in enumerate(response_str):
-        #         if current_token_idx == idx:
-        #             token_start_char = char_idx
-        #             break
-        #         if char_idx < len(char_to_token_map) and char_to_token_map[char_idx] > current_token_idx:
-        #             current_token_idx += 1
-            
-        #     print(f"\nToken index {idx}:")
-        #     print(f"Token: '{token}'")
-        #     print(f"Token score: {token_scores[idx]}")
-        #     print(f"Position in response string: ~{token_start_char}")
-        #     print(f"Context: '...{response_str[max(0, token_start_char-20):token_start_char]}[{token}]{response_str[token_start_char+len(token):token_start_char+len(token)+20]}...'")
-            
-        # print("\nDebug values:")
-        # print(f"all_min_distances: {all_min_distances}")
-        # print(f"max_distance: {max_distance}")
-        # print(f"token_positions: {token_positions}")
-        # print(f"min_token_reward_ratio: {min_token_reward_ratio}")
-        # print(f"max_token_reward_ratio: {max_token_reward_ratio}")
-        # print("="*30)
-        
-
-
     return token_scores, token_positions
+
+def compute_token_score_rule(
+    valid_response_ids: torch.Tensor,
+    ground_truth: str,
+    response_reward: float,
+    tokenizer: PreTrainedTokenizer,
+    min_token_reward_ratio: float = 0.5,
+    max_token_reward_ratio: float = 1.0,
+) -> tuple[torch.Tensor, list]:
+    """
+    使用rule模式计算每个token的reward分数。
+    将回答分为推荐部分和推理部分：
+    - 推荐部分：只有ground truth items对应的token给max_token_reward_ratio，其他给min
+    - 推理部分：按换行符分段，含有ground truth items的段落给max，其他段落给min
+    """
+    # 将ground truth转换为items列表
+    gt_items = [item.strip() for item in ground_truth.split(";") if item.strip()]
+    
+    # 初始化token scores
+    token_scores = torch.ones_like(valid_response_ids, dtype=torch.float32) * response_reward
+
+    # 将response token ids转换为字符串
+    response_str = tokenizer.decode(valid_response_ids, skip_special_tokens=True)
+    
+    # 如果没有ground truth items，直接返回reward
+    if not gt_items or not [item for item in gt_items if item in response_str]:
+        return token_scores, []
+    
+    # 解码所有token
+    tokens = [tokenizer.decode([id_]) for id_ in valid_response_ids]
+    
+    # 创建字符到token的映射
+    char_to_token_map = []
+    for token_idx, token in enumerate(tokens):
+        token_len = len(token)
+        for _ in range(token_len):
+            char_to_token_map.append(token_idx)
+    
+    # 初始化所有token的分数为min
+    token_scores = torch.ones_like(valid_response_ids, dtype=torch.float32) * min_token_reward_ratio * response_reward
+    
+    # 记录推荐部分的token位置
+    box_token_positions = set()
+    
+    # 处理推荐部分
+    box_pattern = r'\\boxed{([^}]+)}'
+    box_matches = list(re.finditer(box_pattern, response_str))
+    
+    for match in box_matches:
+        box_content = match.group(1)
+        # print(f"box_content: {box_content}")
+        start_char = match.start()
+        end_char = match.end() 
+        
+        # 记录整个box的token位置
+        if start_char < len(char_to_token_map) and end_char <= len(char_to_token_map):
+            start_token = char_to_token_map[start_char]
+            end_token = char_to_token_map[end_char - 1] + 1
+            for token_idx in range(start_token, end_token):
+                box_token_positions.add(token_idx)
+        
+        # 将\boxed{和}的token位置设置max分数
+        box_left_token = char_to_token_map[start_char+len("\\boxed{")]
+        for token_idx in range(start_token, box_left_token):
+            token_scores[token_idx] = max_token_reward_ratio * response_reward
+        token_scores[end_token] = max_token_reward_ratio * response_reward
+        
+        # 在box内容中查找ground truth items
+        for item in gt_items:
+            pattern = _create_flexible_pattern(item)
+            item_matches = list(re.finditer(pattern, box_content, re.IGNORECASE))
+            # print(f"item_matches: {item_matches}")
+            for item_match in item_matches:
+                # 计算item在box内容中的相对位置
+                item_start = item_match.start()
+                item_end = item_match.end()
+                
+                # 转换为在整个response中的绝对位置
+                abs_start = start_char + item_start + len("\\boxed{")
+                abs_end = start_char + item_end + len("\\boxed{")
+                # print(response_str[abs_start:abs_end])
+                
+                # 将字符位置转换为token位置
+                if abs_start < len(char_to_token_map) and abs_end <= len(char_to_token_map):
+                    start_token = char_to_token_map[abs_start]
+                    end_token = char_to_token_map[abs_end - 1] + 1
+                    
+                    # 只给ground truth item对应的token设置max分数
+                    for token_idx in range(start_token, end_token):
+                        token_scores[token_idx] = max_token_reward_ratio * response_reward
+    
+    # 处理推理部分
+    # 按换行符分段
+    paragraphs = response_str.split('\n')
+    current_char_pos = 0
+    
+    for paragraph in paragraphs:
+        paragraph_len = len(paragraph)
+        if paragraph_len == 0:
+            current_char_pos += 1  # 跳过换行符
+            continue
+            
+        # 检查段落是否包含ground truth items
+        has_gt = False
+        for item in gt_items:
+            pattern = _create_flexible_pattern(item)
+            if re.search(pattern, paragraph, re.IGNORECASE):
+                has_gt = True
+                break
+        
+        # 将段落字符位置转换为token位置
+        if current_char_pos < len(char_to_token_map):
+            start_token = char_to_token_map[current_char_pos]
+            end_char_pos = current_char_pos + paragraph_len
+            if end_char_pos <= len(char_to_token_map):
+                end_token = char_to_token_map[end_char_pos - 1] + 1
+                
+                # 如果段落包含ground truth items，给该段落所有token设置max分数
+                # 但排除掉推荐部分的token
+                if has_gt:
+                    for token_idx in range(start_token, end_token):
+                        if token_idx not in box_token_positions:
+                            token_scores[token_idx] = max_token_reward_ratio * response_reward
+        
+        current_char_pos += paragraph_len + 1  # +1 for the newline character
+    
+    return token_scores, []
 
