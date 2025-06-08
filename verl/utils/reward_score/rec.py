@@ -96,7 +96,7 @@ def calculate_recommendation_metrics(recommendation, ground_truth, k=5):
     
     # 计算precision@k
     hits = sum(1 for item in recommendation if item in ground_truth)
-    precision_at_k = hits / k if k > 0 else 0.0
+    precision_at_k = hits / min(len(recommendation), k) if k > 0 else 0.0
     
     # 计算recall@k
     recall_at_k = hits / len(ground_truth) if len(ground_truth) > 0 else 0.0
