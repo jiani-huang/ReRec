@@ -170,18 +170,39 @@ def run_tests():
 #     )
     
     # 测试用例5：混合情况测试
+    # visualize_token_scores(
+    #     response_text="""Let's analyze the movie recommendations:
+    #     \\boxed{The Godfather (1972); The Shawshank Redemption (1994); Star Wars (1977)}
+        
+    #     Star Wars revolutionized the film industry with its groundbreaking visuals.
+    #     The Godfather is considered one of the greatest films ever made.
+        
+    #     These recommendations are based on your preferences.""",
+    #     ground_truth="Star Wars (1977); The Godfather (1972)",
+    #     response_reward=1.0,
+    #     mode="decrease",
+    #     min_ratio=0.7,
+    #     max_ratio=1.0
+    # )
+
     visualize_token_scores(
         response_text="""Let's analyze the movie recommendations:
-        \\boxed{The Godfather (1972); The Shawshank Redemption (1994); Star Wars (1977)}
-        
-        Star Wars revolutionized the film industry with its groundbreaking visuals.
+         Star Wars revolutionized the film industry with its groundbreaking visuals.
         The Godfather is considered one of the greatest films ever made.
         
-        These recommendations are based on your preferences.""",
+        These recommendations are based on your preferences.
+
+        \\boxed{The Godfather (1972); The Shawshank Redemption (1994); Star Wars (1977)}
+
+        \\boxed{The Godfather (1972); The Shawshank Redemption (1994); Star Wars (1977)}
+        The Godfather (1972); The Shawshank Redemption (1994); Star Wars (1977)
+        The Godfather (1972); The Shawshank Redemption (1994); Star Wars (1977)
+        
+       """,
         ground_truth="Star Wars (1977); The Godfather (1972)",
         response_reward=1.0,
-        mode="rule",
-        min_ratio=0.5,
+        mode="decrease",
+        min_ratio=0.7,
         max_ratio=1.0
     )
 

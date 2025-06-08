@@ -5,10 +5,11 @@ set -x
 
 MODEL_PATH="/home/hjn/models/Qwen2.5-3B-Instruct"
 PROJECT_NAME="tapo_rec"
-EXPERIMENT_NAME="qwen2.5-3b-instruct-tapo-old-diversity"
+EXPERIMENT_NAME="qwen2.5-3b-instruct-tapo-rule-fix-repeat"
 
 export WANDB_API_KEY='20731d26783450f82c425ab0fcef2c078227c9c0'
 export WANDB_ENTITY='westphalia'
+
 
 python3 -m verl.trainer.main_ppo \
     algorithm.adv_estimator=tapo \
@@ -23,7 +24,7 @@ python3 -m verl.trainer.main_ppo \
     actor_rollout_ref.actor.clip_ratio_high=0.2 \
     actor_rollout_ref.model.path=$MODEL_PATH \
     actor_rollout_ref.actor.optim.lr=5e-6 \
-    actor_rollout_ref.actor.loss_agg_mode='seq-mean-token-mean' \
+    actor_rollout_ref.actor.loss_agg_mode='token-mean' \
     actor_rollout_ref.model.use_remove_padding=True \
     actor_rollout_ref.actor.ppo_mini_batch_size=256 \
     actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=16 \
@@ -37,13 +38,14 @@ python3 -m verl.trainer.main_ppo \
     actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=64 \
     actor_rollout_ref.rollout.tensor_model_parallel_size=1 \
     actor_rollout_ref.rollout.name=vllm \
-    actor_rollout_ref.rollout.gpu_memory_utilization=0.5 \
+    actor_rollout_ref.rollout.gpu_memory_utilization=0.6 \
     actor_rollout_ref.rollout.n=5 \
     actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=64 \
     actor_rollout_ref.ref.fsdp_config.param_offload=True \
     reward_model.reward_manager=tapo \
-    reward_model.tapo.min_token_reward_ratio=0.8 \
+    reward_model.tapo.min_token_reward_ratio=0.7 \
     reward_model.tapo.max_token_reward_ratio=1.0 \
+    reward_model.tapo.mode=decrease \
     custom_reward_function.path=verl/utils/reward_score/rec.py \
     custom_reward_function.name=reward_func \
     custom_reward_function.dual_graph_enhanced=False \
@@ -56,7 +58,7 @@ python3 -m verl.trainer.main_ppo \
     trainer.nnodes=1 \
     trainer.save_freq=5 \
     trainer.test_freq=5 \
-    trainer.val_before_train=True \
+    trainer.val_before_train=False \
     trainer.max_actor_ckpt_to_keep=3 \
     trainer.val_metric_key="val/ndcg@k" \
     trainer.val_metric_mode="max" \

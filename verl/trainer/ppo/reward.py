@@ -81,6 +81,7 @@ def load_reward_manager(config, tokenizer, num_examine, **reward_kwargs):
         reward_manager_cls = TAPORewardManager
         min_token_reward_ratio = config.reward_model.tapo.get("min_token_reward_ratio", 0.7)
         max_token_reward_ratio = config.reward_model.tapo.get("max_token_reward_ratio", 1.0)
+        mode = config.reward_model.tapo.get("mode", "rule")
     else:
         raise NotImplementedError
 
@@ -108,6 +109,7 @@ def load_reward_manager(config, tokenizer, num_examine, **reward_kwargs):
             reward_fn_key=config.data.reward_fn_key,
             min_token_reward_ratio=min_token_reward_ratio,
             max_token_reward_ratio=max_token_reward_ratio,
+            mode=mode
         )
     else:
         return reward_manager_cls(

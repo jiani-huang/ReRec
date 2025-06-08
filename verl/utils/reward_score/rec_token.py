@@ -3,7 +3,7 @@ from typing import List
 from transformers import PreTrainedTokenizer
 import re
 import warnings
-
+import math
 def _create_flexible_pattern(item: str) -> str:
     """
     创建灵活的匹配模式，处理以下情况：
@@ -28,7 +28,7 @@ def compute_token_score(
     tokenizer: PreTrainedTokenizer,
     min_token_reward_ratio: float = 0.5,
     max_token_reward_ratio: float = 1.0,
-    mode: str = "decrease",
+    mode: str = "rule",
 ) -> tuple[torch.Tensor, list]:
     """
     计算每个token的reward分数。
@@ -65,9 +65,11 @@ def compute_token_score_decrease(
     tokenizer: PreTrainedTokenizer,
     min_token_reward_ratio: float = 0.5,
     max_token_reward_ratio: float = 1.0,
+    mode = "exp"
 ) -> tuple[torch.Tensor, list]:
     """
     使用decrease模式计算每个token的reward分数。
+    奖励会随着与ground truth items的距离平滑下降，直到达到最小值。
     """
     # 将ground truth转换为items列表
     gt_items = [item.strip() for item in ground_truth.split(";") if item.strip()]
@@ -127,9 +129,8 @@ def compute_token_score_decrease(
                 end_token = char_to_token_map[end_char - 1] + 1
                 token_positions.append((start_token, end_token))
     
-    # 计算每个token的reward
+    # 计算每个token到最近ground truth item的距离
     all_min_distances = []
-    
     for token_idx in range(len(valid_response_ids)):
         min_distance = float('inf')
         for start_token, end_token in token_positions:
@@ -143,8 +144,6 @@ def compute_token_score_decrease(
             min_distance = min(min_distance, distance)
         all_min_distances.append(min_distance)
     
-    max_distance = max(all_min_distances)
-    
     # 计算每个token的reward
     for token_idx in range(len(valid_response_ids)):
         min_distance = all_min_distances[token_idx]
@@ -153,10 +152,19 @@ def compute_token_score_decrease(
         if min_distance == 0:
             ratio = max_token_reward_ratio
         else:
-            # 将距离归一化到 [0, 1] 区间
-            normalized_distance = min_distance / max_distance
-            # 线性插值计算ratio
-            ratio = max_token_reward_ratio - normalized_distance * (max_token_reward_ratio - min_token_reward_ratio)
+            # 使用指数衰减函数实现平滑下降
+            # 当距离为0时，ratio = max_ratio
+            # 当距离趋近于无穷大时，ratio趋近于min_ratio
+            if mode=="exp":
+                decay_rate = 0.03  # 控制下降速度的参数
+                ratio = min_token_reward_ratio + (max_token_reward_ratio - min_token_reward_ratio) * math.exp(-decay_rate * min_distance)
+            elif mode=="linear":
+                max_distance = max(all_min_distances)
+                normalized_distance = min_distance / max_distance
+                # 线性插值计算ratio
+                ratio = max_token_reward_ratio - normalized_distance * (max_token_reward_ratio - min_token_reward_ratio)
+            else:
+                raise ValueError(f"Unknown mode: {mode}")
         
         token_scores[token_idx] = ratio * response_reward
 
@@ -173,7 +181,7 @@ def compute_token_score_rule(
     """
     使用rule模式计算每个token的reward分数。
     将回答分为推荐部分和推理部分：
-    - 推荐部分：只有ground truth items对应的token给max_token_reward_ratio，其他给min
+    - 推荐部分：只有第一个box中ground truth items对应的token给max_token_reward_ratio，其他给min
     - 推理部分：按换行符分段，含有ground truth items的段落给max，其他段落给min
     """
     # 将ground truth转换为items列表
@@ -209,49 +217,48 @@ def compute_token_score_rule(
     box_pattern = r'\\boxed{([^}]+)}'
     box_matches = list(re.finditer(box_pattern, response_str))
     
-    for match in box_matches:
+    for i, match in enumerate(box_matches):
         box_content = match.group(1)
-        # print(f"box_content: {box_content}")
         start_char = match.start()
         end_char = match.end() 
         
-        # 记录整个box的token位置
+        # 记录第一个box之后所有的token位置，都不会再给max分数
         if start_char < len(char_to_token_map) and end_char <= len(char_to_token_map):
             start_token = char_to_token_map[start_char]
             end_token = char_to_token_map[end_char - 1] + 1
-            for token_idx in range(start_token, end_token):
+            for token_idx in range(start_token, max(end_token, len(char_to_token_map))):
                 box_token_positions.add(token_idx)
         
-        # 将\boxed{和}的token位置设置max分数
-        box_left_token = char_to_token_map[start_char+len("\\boxed{")]
-        for token_idx in range(start_token, box_left_token):
-            token_scores[token_idx] = max_token_reward_ratio * response_reward
-        token_scores[end_token] = max_token_reward_ratio * response_reward
-        
-        # 在box内容中查找ground truth items
-        for item in gt_items:
-            pattern = _create_flexible_pattern(item)
-            item_matches = list(re.finditer(pattern, box_content, re.IGNORECASE))
-            # print(f"item_matches: {item_matches}")
-            for item_match in item_matches:
-                # 计算item在box内容中的相对位置
-                item_start = item_match.start()
-                item_end = item_match.end()
-                
-                # 转换为在整个response中的绝对位置
-                abs_start = start_char + item_start + len("\\boxed{")
-                abs_end = start_char + item_end + len("\\boxed{")
-                # print(response_str[abs_start:abs_end])
-                
-                # 将字符位置转换为token位置
-                if abs_start < len(char_to_token_map) and abs_end <= len(char_to_token_map):
-                    start_token = char_to_token_map[abs_start]
-                    end_token = char_to_token_map[abs_end - 1] + 1
+        # 只处理第一个box
+        if i == 0:
+            # 将\boxed{和}的token位置设置max分数
+            box_left_token = char_to_token_map[start_char+len("\\boxed{")]
+            for token_idx in range(start_token, box_left_token):
+                token_scores[token_idx] = max_token_reward_ratio * response_reward
+            token_scores[end_token] = max_token_reward_ratio * response_reward
+            
+            # 在box内容中查找ground truth items
+            for item in gt_items:
+                pattern = _create_flexible_pattern(item)
+                item_matches = list(re.finditer(pattern, box_content, re.IGNORECASE))
+                for item_match in item_matches:
+                    # 计算item在box内容中的相对位置
+                    item_start = item_match.start()
+                    item_end = item_match.end()
                     
-                    # 只给ground truth item对应的token设置max分数
-                    for token_idx in range(start_token, end_token):
-                        token_scores[token_idx] = max_token_reward_ratio * response_reward
-    
+                    # 转换为在整个response中的绝对位置
+                    abs_start = start_char + item_start + len("\\boxed{")
+                    abs_end = start_char + item_end + len("\\boxed{")
+                    
+                    # 将字符位置转换为token位置
+                    if abs_start < len(char_to_token_map) and abs_end <= len(char_to_token_map):
+                        start_token = char_to_token_map[abs_start]
+                        end_token = char_to_token_map[abs_end - 1] + 1
+                        
+                        # 只给ground truth item对应的token设置max分数
+                        for token_idx in range(start_token, end_token):
+                            token_scores[token_idx] = max_token_reward_ratio * response_reward
+        break
     # 处理推理部分
     # 按换行符分段
     paragraphs = response_str.split('\n')

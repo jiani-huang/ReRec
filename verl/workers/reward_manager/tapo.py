@@ -25,7 +25,7 @@ class TAPORewardManager:
     """The reward manager."""
 
     def __init__(self, tokenizer, num_examine, compute_score=None, compute_token_score=None, reward_fn_key="data_source", 
-                 min_token_reward_ratio=0.7, max_token_reward_ratio=1.0) -> None:
+                 min_token_reward_ratio=0.7, max_token_reward_ratio=1.0, mode="rule") -> None:
         self.tokenizer = tokenizer
         self.num_examine = num_examine  # the number of batches of decoded responses to print to the console
         self.compute_score = compute_score or _default_compute_score
@@ -33,7 +33,7 @@ class TAPORewardManager:
         self.reward_fn_key = reward_fn_key
         self.min_token_reward_ratio = min_token_reward_ratio
         self.max_token_reward_ratio = max_token_reward_ratio
-
+        self.mode = mode
     def __call__(self, data: DataProto, return_dict=False):
         """We will expand this function gradually based on the available datasets"""
 
@@ -110,7 +110,8 @@ class TAPORewardManager:
                 response_reward=reward,
                 tokenizer=self.tokenizer,
                 min_token_reward_ratio=self.min_token_reward_ratio,
-                max_token_reward_ratio=self.max_token_reward_ratio
+                max_token_reward_ratio=self.max_token_reward_ratio,
+                mode=self.mode
             )
 
             if torch.isnan(token_scores).any():

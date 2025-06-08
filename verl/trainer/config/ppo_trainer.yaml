@@ -209,6 +209,7 @@ reward_model:
   tapo:
     min_token_reward_ratio: 0.7
     max_token_reward_ratio: 1.0
+    mode: rule
   launch_reward_fn_async: False # custom reward function executed async on CPU, during log_prob
   sandbox_fusion:
     url: null # faas url to run code in cloud sandbox
