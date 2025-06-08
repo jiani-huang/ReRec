@@ -36,8 +36,8 @@ def extract_recommendation(solution_str):
     if not matches:
         return None
     
-    # If there are 2 or more matches, return the last one
-    return matches[-1].group(1).strip()
+    # If there are 2 or more matches, return the first one
+    return matches[0].group(1).strip()
 
 
 def format_reward(solution_str):
@@ -166,23 +166,6 @@ def think_length_reward(solution_str: str) -> float:
 
     return rewards
 
-def think_expression_reward(solution_str: str) -> float:
-    think_expressions = ['let me think', 'I need to check', 'wait', 'I should figure out', 'aha', 'I think', 'I am thinking']
-    rewards = 0.0
-
-    # Check for required patterns
-    # think_pattern = r"<think>([^<>]+)</think>"
-    # # Find all occurrences
-    # think_matches = re.findall(think_pattern, solution_str, re.DOTALL)
-    # if not think_matches:
-    #     return rewards
-    # match = think_matches[-1]
-    think_content = solution_str
-    for expression in think_expressions:
-        if expression.lower() in think_content.lower():
-            rewards += 0.1
-    rewards = min(rewards, 1.0)
-    return rewards
 
 def diversity_reward(solution_str: str, ground_truth: str) -> float:
     rewards = 1.0  # 从1.0开始，根据多样性问题进行惩罚
@@ -238,7 +221,7 @@ import requests
 
 def compute_qas_score(solution_str: str, ground_truth: str) -> float:
     response = requests.post(
-        "http://localhost:8001/compute_qas",
+        "http://localhost:8000/compute_qas",
         json={
             "solution_str": solution_str,
             "ground_truth": ground_truth
@@ -257,10 +240,9 @@ def compute_score(solution_str: str, ground_truth: str, score_type=['format','re
         'format': 0.1,
         'tool': 0.0,
         'recommendation': 0.7,
-        'think_expression':0.0,
         'think_length': 0.1,
         'diversity': 0.2,
-        'qas': 0.7
+        'qas': 0.05
     }
         
     solution_str = re.sub(r"\s*(<|>|/)\s*", r"\1", solution_str)  # handle qwen2.5vl-32b format
@@ -268,7 +250,6 @@ def compute_score(solution_str: str, ground_truth: str, score_type=['format','re
     reward_dict = {}
     reward_dict['format'] = format_reward(solution_str)
     reward_dict['think_length'] = think_length_reward(solution_str)
-    reward_dict['think_expression'] = think_expression_reward(solution_str)
 
     reward_dict['recommendation'], all_recommendation_metrics = recommendation_reward(solution_str, ground_truth, k=k)
     reward_dict['diversity'] = diversity_reward(solution_str, ground_truth)
@@ -299,7 +280,7 @@ def compute_score(solution_str: str, ground_truth: str, score_type=['format','re
 
 def reward_func(data_source, solution_str, ground_truth, extra_info=None, k=5):
     if 'dual_graph_enhanced' in extra_info and extra_info['dual_graph_enhanced']:
-        return compute_score(solution_str, ground_truth, score_type=['format','recommendation','qas','diversity'], k=k)
+        return compute_score(solution_str, ground_truth, score_type=['format','recommendation','qas'], k=k)
     else:
-        return compute_score(solution_str, ground_truth, score_type=['format','recommendation','diversity'], k=k)
+        return compute_score(solution_str, ground_truth, score_type=['format','recommendation'], k=k)
 
