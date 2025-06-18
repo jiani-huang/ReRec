@@ -2,7 +2,7 @@ import pandas as pd
 
 # 读取 parquet 文件
 print("=== Movie Test Dataset Sample ===")
-movie_test = pd.read_parquet('data/movie_test.parquet')
+movie_test = pd.read_parquet('data/movie_test_candidates.parquet')
 print("\nShape:", movie_test.shape)
 print("\nColumns:", movie_test.columns.tolist())
 print("\nFirst 5 rows:")
@@ -10,7 +10,7 @@ print(movie_test.head())
 print(movie_test.iloc[0]['prompt'][0]['content'])
 
 print("\n\n=== Movie Train Dataset Sample ===")
-movie_train = pd.read_parquet('data/movie_train.parquet')
+movie_train = pd.read_parquet('data/movie_train_candidates.parquet')
 print("\nShape:", movie_train.shape)
 print("\nColumns:", movie_train.columns.tolist())
 print("\nFirst 5 rows:")

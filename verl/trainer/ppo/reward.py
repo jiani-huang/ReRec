@@ -101,6 +101,7 @@ def load_reward_manager(config, tokenizer, num_examine, **reward_kwargs):
     
     if reward_manager_name == "tapo":
         from verl.utils.reward_score.rec_token import compute_token_score
+        # from verl.utils.reward_score.rec_token_inversed import compute_token_score
         return reward_manager_cls(
             tokenizer=tokenizer,
             num_examine=num_examine,

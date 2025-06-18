@@ -28,7 +28,7 @@ def compute_token_score(
     tokenizer: PreTrainedTokenizer,
     min_token_reward_ratio: float = 0.5,
     max_token_reward_ratio: float = 1.0,
-    mode: str = "rule",
+    mode: str = "decrease",
 ) -> tuple[torch.Tensor, list]:
     """
     计算每个token的reward分数。
@@ -65,7 +65,7 @@ def compute_token_score_decrease(
     tokenizer: PreTrainedTokenizer,
     min_token_reward_ratio: float = 0.5,
     max_token_reward_ratio: float = 1.0,
-    mode = "exp"
+    mode = "linear"
 ) -> tuple[torch.Tensor, list]:
     """
     使用decrease模式计算每个token的reward分数。
@@ -234,8 +234,10 @@ def compute_token_score_rule(
             # 将\boxed{和}的token位置设置max分数
             box_left_token = char_to_token_map[start_char+len("\\boxed{")]
             for token_idx in range(start_token, box_left_token):
-                token_scores[token_idx] = max_token_reward_ratio * response_reward
-            token_scores[end_token] = max_token_reward_ratio * response_reward
+                if token_idx < len(token_scores):  # 添加边界检查
+                    token_scores[token_idx] = max_token_reward_ratio * response_reward
+            if end_token < len(token_scores):  # 添加边界检查
+                token_scores[end_token] = max_token_reward_ratio * response_reward
             
             # 在box内容中查找ground truth items
             for item in gt_items:

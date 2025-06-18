@@ -771,10 +771,10 @@ class RayPPOTrainer:
         
         
         for category, metrics_list in val_metrics.items():
-            print(f"Category: {category}, Metrics: {metrics_list}")
+            # print(f"Category: {category}, Metrics: {metrics_list}")
             metrics = metrics_list[0].keys()  # Get the keys from the first dictionary in the list
             category_averages[category] = {metric: np.mean([d[metric] for d in metrics_list]) for metric in metrics}
-            print(f"Category: {category}, Metrics: {category_averages[category]}")
+            # print(f"Category: {category}, Metrics: {category_averages[category]}")
         
         # Log the average metrics for each category
         for category, avg_metrics in category_averages.items():
@@ -849,12 +849,16 @@ class RayPPOTrainer:
             for key, value in reward_metrics.items():
                 reward_metrics_lst[key].extend(value)
 
+    
             # Process category-based metrics
             if "extra_info" in test_batch.non_tensor_batch:
 
                 # iterate over test_batch
                 for i, extra_info in enumerate(test_batch.non_tensor_batch["extra_info"]):
                     category = extra_info["category"]
+                    # print(f"category: {category}")
+                    # print(f"reward_metrics: {reward_metrics}")
+
                     metrics_dict = {k: v[i] for k, v in reward_metrics.items()}
                     category_metrics[category].append(metrics_dict)
         
