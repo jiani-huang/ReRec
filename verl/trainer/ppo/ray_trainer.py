@@ -440,7 +440,8 @@ class CurriculumLearningManager:
         easy_indices = []
         
         for idx, sample in all_samples.items():
-            if sample.uncertainty < uncertainty_threshold and sample.difficulty < difficulty_threshold:
+            # if sample.uncertainty < uncertainty_threshold and sample.difficulty < difficulty_threshold:
+            if sample.difficulty < difficulty_threshold:
                 # Easy样本：uncertainty和difficulty都低于阈值
                 easy_indices.append(idx)
                 self.easy_samples[idx] = sample
@@ -1407,6 +1408,7 @@ class RayPPOTrainer:
                     {
                         "training/global_step": self.global_steps,
                         "training/epoch": epoch,
+                        "training/samples":len(self.train_dataloader) * self.config.data.train_batch_size
                     }
                 )
                 # collect metrics
