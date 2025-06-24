@@ -3,7 +3,7 @@ import uvicorn
 from pydantic import BaseModel
 import networkx as nx
 from typing import Optional
-from verl.utils.reward_score.rec import extract_recommendation, get_movie_titles
+from verl.utils.reward_score.rec import extract_recommendation
 import time
 from contextlib import asynccontextmanager
 
@@ -80,11 +80,13 @@ def compute_qas(G, recommended_item, target_items, epsilon=0.01):
         
     
     if recommended_item not in G.nodes:
-        # print(f"recommended_item not in G.nodes: {recommended_item}")
+        print(f"recommended_item not in G.nodes: {recommended_item}")
         return -1
     # Get attribute neighborhoods
     A_rec = get_attribute_neighborhood(G, recommended_item)
     # print(f"A_rec: {A_rec}")
+    if type(target_items) == str:
+        target_items = [target_items]
     A_target = get_attribute_neighborhood(G, target_items, mode='target')
     # print(f"A_target: {A_target}")
     # Get shared attributes
@@ -121,31 +123,24 @@ def compute_qas_score(G, solution_str: str, ground_truth: str) -> float:
     recommendation = extract_recommendation(solution_str)
 
     if recommendation is None:
+        # print(f"recommendation is None")
         return 0
         
-    recommended_items = get_movie_titles(recommendation.split(';'))
-    target_items = get_movie_titles(ground_truth.split(';'))   
+    recommended_item = recommendation.strip()
+    target_item = ground_truth.strip()
+    # print(f"recommended_item: {recommended_item}, target_item: {target_item}")
     
     # 计算每个推荐电影的QAS并取平均值
-    qas_scores = []
-    for rec_item in recommended_items:
-        qas = compute_qas(G, rec_item, target_items)
-        qas_scores.append(qas)
+    
+    qas = compute_qas(G, recommended_item, target_item)
+    
 
     
     # 如果没有有效的QAS分数，返回0
-    if not qas_scores or all(qas==-1 for qas in qas_scores):
+    if not qas or qas == -1:
         return 0
         
-    # 对于QAS为-1的，将其设为非-1的平均值
-    non_negative_qas_scores = [qas for qas in qas_scores if qas>=0]
-    avg_qas = sum(non_negative_qas_scores) / len(non_negative_qas_scores)
-    for qas in qas_scores:
-        if qas==-1:
-            qas_scores[qas_scores.index(qas)] = avg_qas
-            
-    assert all(qas>=0 for qas in qas_scores)
-    return sum(qas_scores) / len(qas_scores)
+    return qas
 
 
 class QASRequest(BaseModel):
@@ -179,4 +174,4 @@ async def compute_qas_api(request: QASRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 if __name__ == "__main__":
-    uvicorn.run("verl.utils.reward_score.qas_service:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("verl.utils.reward_score.qas_service:app", host="0.0.0.0", port=8000, reload=False)

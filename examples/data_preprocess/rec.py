@@ -142,7 +142,9 @@ if __name__ == '__main__':
     random.shuffle(test_data)
     # 创建新的数据集
     test_size = 6000
+    train_size = 8000
     test_data = test_data[:test_size]
+    train_data = train_data[:train_size]
     train_dataset = datasets.Dataset.from_list(train_data)
     test_dataset = datasets.Dataset.from_list(test_data)
 

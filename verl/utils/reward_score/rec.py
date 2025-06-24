@@ -189,9 +189,9 @@ def diversity_reward(solution_str: str, ground_truth: str) -> float:
         # print(f"repeat_ratio: {repeat_ratio}")
     
     # 3. 对于过短的solution，给予惩罚
-    min_expected_length = 512
-    if len(solution_str) < min_expected_length:
-        rewards -= (min_expected_length - len(solution_str)) / min_expected_length
+    # min_expected_length = 512
+    # if len(solution_str) < min_expected_length:
+    #     rewards -= (min_expected_length - len(solution_str)) / min_expected_length
     # rewards = max(rewards, 0.0)
     return rewards
 
@@ -247,7 +247,7 @@ def compute_ias_score(solution_str: str, ground_truth: str) -> float:
     
     try:
         response = session.post(
-            "http://localhost:9001/compute_ias",
+            "http://localhost:9000/compute_ias",
             json={
                 "solution_str": solution_str,
                 "ground_truth": ground_truth
@@ -273,8 +273,8 @@ def compute_score(solution_str: str, ground_truth: str, score_type=['recommendat
         'recommendation': 1.0,
         'think_length': 0.1,
         'diversity': 0.1,
-        'qas': 0.05,
-        'ias': 0.05
+        'qas': 0.025,
+        'ias': 0.025
     }
         
     solution_str = re.sub(r"\s*(<|>|/)\s*", r"\1", solution_str)  # handle qwen2.5vl-32b format
@@ -303,7 +303,7 @@ def compute_score(solution_str: str, ground_truth: str, score_type=['recommendat
 
 def reward_func(data_source, solution_str, ground_truth, extra_info=None, k=1):
     if 'dual_graph_enhanced' in extra_info and extra_info['dual_graph_enhanced']:
-        return compute_score(solution_str, ground_truth, score_type=['format','recommendation','ias'], k=k)
+        return compute_score(solution_str, ground_truth, score_type=['format','recommendation','ias','qas','diversity'], k=k)
     else:
-        return compute_score(solution_str, ground_truth, score_type=['format','recommendation'], k=k)
+        return compute_score(solution_str, ground_truth, score_type=['format','recommendation','diversity'], k=k)
 

@@ -5,7 +5,7 @@ set -x
 
 MODEL_PATH="/home/hjn/models/Qwen2.5-3B-Instruct"
 PROJECT_NAME="tapo_rec"
-EXPERIMENT_NAME="qwen2.5-3b-instruct-tapo-decrease-lengthpenalty-0.1"
+EXPERIMENT_NAME="qwen2.5-3b-instruct-tapo-graphreward-curriculumn-diversity"
 
 export WANDB_API_KEY='20731d26783450f82c425ab0fcef2c078227c9c0'
 export WANDB_ENTITY='westphalia'
@@ -13,18 +13,18 @@ export WANDB_ENTITY='westphalia'
 
 python3 -m verl.trainer.main_ppo \
     algorithm.adv_estimator=tapo \
-    data.train_files=data/movie_train.parquet \
-    data.val_files=data/movie_test.parquet \
+    data.train_files=/home/hjn/verl/data/movie_train_candidates.parquet \
+    data.val_files=/home/hjn/verl/data/movie_test_candidates.parquet \
     data.train_batch_size=512 \
     data.max_prompt_length=512 \
-    data.max_response_length=1024 \
+    data.max_response_length=768 \
     data.filter_overlong_prompts=True \
     data.truncation='error' \
     data.shuffle=False \
     actor_rollout_ref.actor.clip_ratio_high=0.2 \
     actor_rollout_ref.model.path=$MODEL_PATH \
     actor_rollout_ref.actor.optim.lr=5e-6 \
-    actor_rollout_ref.actor.loss_agg_mode='seq-mean-token-mean' \
+    actor_rollout_ref.actor.loss_agg_mode='token-mean' \
     actor_rollout_ref.model.use_remove_padding=True \
     actor_rollout_ref.actor.ppo_mini_batch_size=256 \
     actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=16 \
@@ -43,12 +43,12 @@ python3 -m verl.trainer.main_ppo \
     actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=128 \
     actor_rollout_ref.ref.fsdp_config.param_offload=True \
     reward_model.reward_manager=tapo \
-    reward_model.tapo.min_token_reward_ratio=0.7 \
+    reward_model.tapo.min_token_reward_ratio=0.9 \
     reward_model.tapo.max_token_reward_ratio=1.0 \
     reward_model.tapo.mode=decrease \
     custom_reward_function.path=verl/utils/reward_score/rec.py \
     custom_reward_function.name=reward_func \
-    custom_reward_function.dual_graph_enhanced=False \
+    custom_reward_function.dual_graph_enhanced=True \
     algorithm.use_kl_in_reward=False \
     trainer.critic_warmup=0 \
     trainer.logger=['console','wandb'] \
@@ -71,4 +71,4 @@ python3 -m verl.trainer.main_ppo \
     trainer.curriculum_learning.uncertainty_metric=score \
     trainer.curriculum_learning.difficulty_threshold=0.1 \
     trainer.curriculum_learning.uncertainty_threshold=0.1 \
-    trainer.total_epochs=50 $@
+    trainer.total_epochs=10 $@
