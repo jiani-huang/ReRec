@@ -16,7 +16,7 @@ python3 -m verl.trainer.main_ppo \
     data.val_files=data/movie_test_candidates.parquet \
     data.train_batch_size=512 \
     data.max_prompt_length=512 \
-    data.max_response_length=1024 \
+    data.max_response_length=768 \
     data.filter_overlong_prompts=True \
     data.truncation='error' \
     data.shuffle=False \

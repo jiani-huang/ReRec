@@ -161,12 +161,12 @@ def diversity_reward(solution_str: str, ground_truth: str) -> float:
     rewards -= gt_penalty
 
     # # 2.计算\boxed{}内容的占比
-    # box_pattern = r"\\boxed{([^}]+)}"
-    # box_matches = re.findall(box_pattern, solution_str, re.DOTALL)
-    # box_length = sum(len(match) + len("\\boxed{\}") for match in box_matches)
-    # box_ratio = box_length / total_chars if total_chars > 0 else 0
-    # box_penalty = 1 / (1 + np.exp(-5 * (box_ratio - 0.5)))  # 使用sigmoid函数，中心点在0.5
-    # rewards -= box_penalty
+    box_pattern = r"\\boxed{([^}]+)}"
+    box_matches = re.findall(box_pattern, solution_str, re.DOTALL)
+    box_length = sum(len(match) + len("\\boxed{\}") for match in box_matches)
+    box_ratio = box_length / total_chars if total_chars > 0 else 0
+    box_penalty = 1 / (1 + np.exp(-5 * (box_ratio - 0.5)))  # 使用sigmoid函数，中心点在0.5
+    rewards -= box_penalty
     # # print(f"box_penalty: {box_penalty}")
 
     # rewards -= max(gt_penalty, box_penalty)
@@ -303,7 +303,7 @@ def compute_score(solution_str: str, ground_truth: str, score_type=['recommendat
 
 def reward_func(data_source, solution_str, ground_truth, extra_info=None, k=1):
     if 'dual_graph_enhanced' in extra_info and extra_info['dual_graph_enhanced']:
-        return compute_score(solution_str, ground_truth, score_type=['format','recommendation','ias','qas','diversity'], k=k)
+        return compute_score(solution_str, ground_truth, score_type=['format','recommendation','ias','qas'], k=k)
     else:
-        return compute_score(solution_str, ground_truth, score_type=['format','recommendation','diversity'], k=k)
+        return compute_score(solution_str, ground_truth, score_type=['format','recommendation'], k=k)
 
