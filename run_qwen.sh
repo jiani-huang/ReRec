@@ -38,12 +38,13 @@ python3 -m verl.trainer.main_ppo \
     actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=128 \
     actor_rollout_ref.rollout.tensor_model_parallel_size=1 \
     actor_rollout_ref.rollout.name=vllm \
+    actor_rollout_ref.rollout.temperature=1.0 \
     actor_rollout_ref.rollout.gpu_memory_utilization=0.5 \
     actor_rollout_ref.rollout.n=5 \
     actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=128 \
     actor_rollout_ref.ref.fsdp_config.param_offload=True \
     reward_model.reward_manager=tapo \
-    reward_model.tapo.min_token_reward_ratio=0.8 \
+    reward_model.tapo.min_token_reward_ratio=0.75 \
     reward_model.tapo.max_token_reward_ratio=1.0 \
     reward_model.tapo.mode=rule \
     custom_reward_function.path=verl/utils/reward_score/rec.py \
@@ -66,7 +67,7 @@ python3 -m verl.trainer.main_ppo \
     trainer.validation_data_dir=logs/$EXPERIMENT_NAME \
     trainer.resume_mode=disable \
     trainer.resume_from_path="" \
-    trainer.curriculum_learning.enable=False \
+    trainer.curriculum_learning.enable=True \
     trainer.curriculum_learning.difficulty_metric=ndcg@k \
     trainer.curriculum_learning.uncertainty_metric=score \
     trainer.curriculum_learning.difficulty_threshold=0.1 \

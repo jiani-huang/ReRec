@@ -1,4 +1,4 @@
-name: verl2
+name: verl
 channels:
   - conda-forge
   - defaults

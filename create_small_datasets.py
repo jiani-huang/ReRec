@@ -7,8 +7,8 @@ movie_train = pd.read_parquet('data/movie_train_candidates.parquet')
 
 # 创建小型数据集（每个512条数据）
 print("正在创建小型数据集...")
-movie_test_small = movie_test.head(1024)
-movie_train_small = movie_train.head(1024)
+movie_test_small = movie_test.head(16)
+movie_train_small = movie_train.head(512)
 
 # shuffle
 movie_test_small = movie_test_small.sample(frac=1).reset_index(drop=True)

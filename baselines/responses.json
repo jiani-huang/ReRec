@@ -1,0 +1,82 @@
+[
+  {
+    "id": 0,
+    "prompt": "[{'content': \"Given the user's query, select one movie that best matches the query from candidates. You should think step-by-step and explain why you choose this movie and concisely why you didn't choose the others. The final answer should be in \\\\boxed{}.\\nQuery: I'm looking for films that have stunning cinematography since I appreciate the visual storytelling in movies. I've heard great things about Victor J. Kemper's work, so I'd love recommendations for films where he was the cinematographer.\\nCandidates: One True Thing (1998);Reservoir Dogs (1992);Alice and Martin (Alice et Martin) (1998);Delta of Venus (1994);Police Academy 5: Assignment: Miami Beach (1988);Cement Garden, The (1993);Around the World in 80 Days (1956);I Love You, Don't Touch Me! (1998);When Harry Met Sally... (1989);Final Destination (2000);Reds (1981);King of Marvin Gardens, The (1972);Dead Man Walking (1995);Deadtime Stories (1987);Johnny Mnemonic (1995);Giant (1956);Mission, The (1986);...And Justice for All (1979);Heavenly Creatures (1994);Brighton Beach Memoirs (1986)\", 'role': 'user'}]",
+    "response": "",
+    "ground_truth": "...And Justice for All (1979)",
+    "status": "error",
+    "attempt": 1
+  },
+  {
+    "id": 2,
+    "prompt": "[{'content': \"Given the user's query, select one movie that best matches the query from candidates. You should think step-by-step and explain why you choose this movie and concisely why you didn't choose the others. The final answer should be in \\\\boxed{}.\\nQuery: I recently watched 12 Angry Men (1957) and Passed Away (1992) and was captivated by the performances. I'm looking for other films featuring the same actor, as I really appreciate their talent and would love to see more of their work.\\nCandidates: Sullivan's Travels (1942);Animal House (1978);Dog Day Afternoon (1975);Spy Hard (1996);Loser (2000);Bulworth (1998);Bean (1997);On the Waterfront (1954);Winter Guest, The (1997);Replacements, The (2000);Sea Wolves, The (1980);Titanic (1953);Line King: Al Hirschfeld, The (1996);White Men Can't Jump (1992);Woman of Paris, A (1923);Man with Two Brains, The (1983);Mad Max Beyond Thunderdome (1985);Woman on Top (2000);Parent Trap, The (1961);Prince of Egypt, The (1998)\", 'role': 'user'}]",
+    "response": "",
+    "ground_truth": "Bulworth (1998)",
+    "status": "error",
+    "attempt": 1
+  },
+  {
+    "id": 1,
+    "prompt": "[{'content': \"Given the user's query, select one movie that best matches the query from candidates. You should think step-by-step and explain why you choose this movie and concisely why you didn't choose the others. The final answer should be in \\\\boxed{}.\\nQuery: I'm looking for an entertaining action movie featuring Arnold Schwarzenegger. His charismatic performances always get me pumped up, so I'd love to find something that showcases his talent!\\nCandidates: Lassie (1994);Producers, The (1968);Roustabout (1964);Welcome To Sarajevo (1997);Hugo Pool (1997);Replacement Killers, The (1998);Matrix, The (1999);Pather Panchali (1955);'Til There Was You (1997);West Beirut (West Beyrouth) (1998);Near Dark (1987);Basic Instinct (1992);Symphonie pastorale, La (1946);Total Recall (1990);Boricua's Bond (2000);Crush, The (1993);Night Falls on Manhattan (1997);Butch Cassidy and the Sundance Kid (1969);Leading Man, The (1996);Last Night (1998)\", 'role': 'user'}]",
+    "response": "",
+    "ground_truth": "Total Recall (1990)",
+    "status": "error",
+    "attempt": 1
+  },
+  {
+    "id": 3,
+    "prompt": "[{'content': \"Given the user's query, select one movie that best matches the query from candidates. You should think step-by-step and explain why you choose this movie and concisely why you didn't choose the others. The final answer should be in \\\\boxed{}.\\nQuery: I'm looking for a visually stunning movie and I've heard great things about Adam Greenberg's cinematography. If you have any recommendations of films where he was involved, I'd love to check them out!\\nCandidates: Logan's Run (1976);Gnome-Mobile, The (1967);American Werewolf in London, An (1981);Miracle on 34th Street (1994);Vampyros Lesbos (Las Vampiras) (1970);Take the Money and Run (1969);Margaret's Museum (1995);Nine Months (1995);Mystery, Alaska (1999);When the Cats Away (Chacun cherche son chat) (1996);If Lucy Fell (1996);Nine 1/2 Weeks (1986);Fisher King, The (1991);Some Folks Call It a Sling Blade (1993);Official Story, The (La Historia Oficial) (1985);Toys (1992);Scream (1996);Reservoir Dogs (1992);Con Air (1997);GoldenEye (1995)\", 'role': 'user'}]",
+    "response": "",
+    "ground_truth": "Toys (1992)",
+    "status": "error",
+    "attempt": 1
+  },
+  {
+    "id": 7,
+    "prompt": "[{'content': \"Given the user's query, select one movie that best matches the query from candidates. You should think step-by-step and explain why you choose this movie and concisely why you didn't choose the others. The final answer should be in \\\\boxed{}.\\nQuery: I'm looking for some classic adventure films featuring Harrison Ford because I love his charismatic on-screen presence. It would be great if you could point me to movies produced by Lucasfilm Ltd., as I'm a big fan of their production quality!\\nCandidates: Moonlight and Valentino (1995);My Dog Skip (1999);Prophecy, The (1995);Striptease (1996);Great Muppet Caper, The (1981);Odd Couple, The (1968);Herbie Goes to Monte Carlo (1977);In the Heat of the Night (1967);Star Wars: Episode IV - A New Hope (1977);What Dreams May Come (1998);Carmen Miranda: Bananas Is My Business (1994);Suicide Kings (1997);Mystery Train (1989);Selena (1997);Angels in the Outfield (1994);Losing Isaiah (1995);Shawshank Redemption, The (1994);Good Man in Africa, A (1994);Pajama Party (1964);Private Parts (1997)\", 'role': 'user'}]",
+    "response": "",
+    "ground_truth": "Star Wars: Episode IV - A New Hope (1977)",
+    "status": "error",
+    "attempt": 1
+  },
+  {
+    "id": 6,
+    "prompt": "[{'content': \"Given the user's query, select one movie that best matches the query from candidates. You should think step-by-step and explain why you choose this movie and concisely why you didn't choose the others. The final answer should be in \\\\boxed{}.\\nQuery: I've recently watched both Aliens (1986) and WALL·E (2008), and I was really impressed by the performances in those films. I'm interested in finding more movies featuring the same actor from those films, as I believe their acting brings a unique charm that I really enjoy.\\nCandidates: Sorority House Massacre II (1990);20,000 Leagues Under the Sea (1954);Jack Frost (1998);Trial, The (Le Proc�s) (1963);Mole People, The (1956);Live Nude Girls (1995);Allnighter, The (1987);Beyond the Poseidon Adventure (1979);Simple Twist of Fate, A (1994);Slappy and the Stinkers (1998);The Year of Living Dangerously (1982);Schizopolis (1996);Christmas Story, A (1983);Freejack (1992);Urban Legend (1998);In the Line of Duty 2 (1987);Heaven's Prisoners (1996);Go Fish (1994);Pretty Woman (1990);Tommy Boy (1995)\", 'role': 'user'}]",
+    "response": "",
+    "ground_truth": "The Year of Living Dangerously (1982)",
+    "status": "error",
+    "attempt": 1
+  },
+  {
+    "id": 4,
+    "prompt": "[{'content': \"Given the user's query, select one movie that best matches the query from candidates. You should think step-by-step and explain why you choose this movie and concisely why you didn't choose the others. The final answer should be in \\\\boxed{}.\\nQuery: I just enjoyed Presumed Innocent and noticed Robert Osth's performance in it. I'm curious to see more films starring him. I also want to explore movies produced by Lucasfilm Ltd. If Robert Osth is in those films, that would be a great bonus!\\nCandidates: Fear (1996);Hollow Reed (1996);Jurassic Park (1993);Manxman, The (1929);Borrowers, The (1997);Other Sister, The (1999);Indiana Jones and the Last Crusade (1989);Good Mother, The (1988);Killer, The (Die xue shuang xiong) (1989);Lawn Dogs (1997);Metroland (1997);Butterfly (La Lengua de las Mariposas) (2000);Shine (1996);Beauty and the Beast (1991);Fiendish Plot of Dr. Fu Manchu, The (1980);Jeanne and the Perfect Guy (Jeanne et le gar�on formidable) (1998);Suburbans, The (1999);Scream 2 (1997);All Over Me (1997);No Way Out (1987)\", 'role': 'user'}]",
+    "response": "",
+    "ground_truth": "Indiana Jones and the Last Crusade (1989)",
+    "status": "error",
+    "attempt": 1
+  },
+  {
+    "id": 5,
+    "prompt": "[{'content': \"Given the user's query, select one movie that best matches the query from candidates. You should think step-by-step and explain why you choose this movie and concisely why you didn't choose the others. The final answer should be in \\\\boxed{}.\\nQuery: I recently watched Until the End of the World and really enjoyed Matthew Faison's performance in it. I'm looking for more movies that he has starred in. I also came across Altered States, which I would love to watch next!\\nCandidates: She's So Lovely (1997);Dying Young (1991);Star Maker, The (Uomo delle stelle, L') (1995);Country (1984);Mulholland Falls (1996);Three Days of the Condor (1975);American History X (1998);Third World Cop (1999);When Harry Met Sally... (1989);Train of Life (Train De Vie) (1998);Lawrence of Arabia (1962);Phenomenon (1996);Friday the 13th Part 2 (1981);Grifters, The (1990);Apple Dumpling Gang, The (1975);Drugstore Cowboy (1989);Mod Squad, The (1999);Lord of Illusions (1995);Sunshine (1999);Swamp Thing (1982)\", 'role': 'user'}]",
+    "response": "### Step-by-Step Reasoning:\n\n1. **Identify the user's request**: The user wants movies starring Matthew Faison, based on enjoying his performance in *Until the End of the World* (1991) and mentioning *Altered States* (1980).  \n2. **Verify Matthew Faison's filmography**:  \n   - Matthew Faison is a character actor active primarily in the 1980s–1990s.  \n   - Notable roles include *Altered States* (1980) and *Swamp Thing* (1982).  \n3. **Check candidates against Faison's known roles**:  \n   - **Swamp Thing (1982)**: Faison plays **Harry Ritter**, a key supporting role. This matches",
+    "ground_truth": "Sunshine (1999)",
+    "status": "success",
+    "attempt": 1
+  },
+  {
+    "id": 8,
+    "prompt": "[{'content': \"Given the user's query, select one movie that best matches the query from candidates. You should think step-by-step and explain why you choose this movie and concisely why you didn't choose the others. The final answer should be in \\\\boxed{}.\\nQuery: I recently watched Inland Empire (2006) and Pretty in Pink (1986) and really enjoyed the performances. I'm keen to see more films featuring the same actor, as I appreciate their range and talent in different genres.\\nCandidates: Paris Was a Woman (1995);Big Momma's House (2000);Penitentiary (1979);The Straight Story (1999);Character (Karakter) (1997);Wood, The (1999);Muppet Treasure Island (1996);Boricua's Bond (2000);Passion in the Desert (1998);What Lies Beneath (2000);Love Walked In (1998);Henry Fool (1997);Spiders, The (Die Spinnen, 1. Teil: Der Goldene See) (1919);Captives (1994);Big Combo, The (1955);Short Cuts (1993);Taste of Cherry (1997);Traveller (1997);Girls Town (1996);Color of Paradise, The (Rang-e Khoda) (1999)\", 'role': 'user'}]",
+    "response": "",
+    "ground_truth": "The Straight Story (1999)",
+    "status": "error",
+    "attempt": 1
+  },
+  {
+    "id": 9,
+    "prompt": "[{'content': \"Given the user's query, select one movie that best matches the query from candidates. You should think step-by-step and explain why you choose this movie and concisely why you didn't choose the others. The final answer should be in \\\\boxed{}.\\nQuery: I recently watched Wyatt Earp (1994) and The Electric Horseman (1979) and was really impressed by the cinematography. I'm eager to find more films that have that same visual style. It would be great if they were produced by Palomar Pictures as well, since I'm interested in their unique storytelling approach.\\nCandidates: Pajama Party (1964);Star Wars: Episode IV - A New Hope (1977);Prizzi's Honor (1985);Music From Another Room (1998);Oliver & Company (1988);Brothers McMullen, The (1995);Richie Rich (1994);Public Access (1993);Homeward Bound: The Incredible Journey (1993);Cat Ballou (1965);Lethal Weapon 3 (1992);Digging to China (1998);Low Down Dirty Shame, A (1994);Simply Irresistible (1999);Where the Money Is (2000);Beauty (1998);Jackie Brown (1997);The Stepford Wives (1975);Candyman: Farewell to the Flesh (1995);Godfather: Part II, The (1974)\", 'role': 'user'}]",
+    "response": "To select the best movie matching the query's focus on **cinematography similar to *Wyatt Earp* (epic Western visuals) and *The Electric Horseman* (scenic, naturalistic landscapes)**, and preference for **Palomar Pictures** (producer of *The Electric Horseman*), I analyzed the candidates:\n\n1. **Palomar Pictures Requirement**: None of the candidates were produced by Palomar Pictures. *The Electric Horseman* is their only notable film in this list. Thus, this criterion is unmet, and we prioritize cinematography.\n   \n2. **Cinematography Match**:\n   - ***Star Wars: Episode IV - A New Hope* (1977)**: Features groundbreaking, visually expansive cinematography by Gilbert Taylor—sweeping desert landscapes (Tatooine), dynamic space battles, and iconic framing. Its epic scale and meticulous composition align with *Wyatt Earp*'s grandeur and *The Electric Horseman*'s scenic beauty.\n   - **Other candidates**:\n     - *The Godfather: Part II* (1974): Masterful cinematography but focuses on dark, intimate interiors and urban grit, lacking the scenic outdoor emphasis.\n     - *Jackie Brown* (1997): Stylized but dialogue-driven with subdued visuals, not matching the epic/naturalistic style.\n     - *Cat Ballou* (1965): A comedic Western; visually conventional without grand landscapes.\n     - Remaining films (e.g., *Prizzi's Honor*, *Lethal Weapon 3*, *Simply Irresistible*) either prioritize genre tropes, comedy, or lower-budget aesthetics over standout cinematography.\n\n**Selection**: *Star",
+    "ground_truth": "The Stepford Wives (1975)",
+    "status": "success",
+    "attempt": 1
+  }
+]

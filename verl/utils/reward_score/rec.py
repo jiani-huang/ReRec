@@ -161,12 +161,12 @@ def diversity_reward(solution_str: str, ground_truth: str) -> float:
     rewards -= gt_penalty
 
     # # 2.计算\boxed{}内容的占比
-    # box_pattern = r"\\boxed{([^}]+)}"
-    # box_matches = re.findall(box_pattern, solution_str, re.DOTALL)
-    # box_length = sum(len(match) + len("\\boxed{\}") for match in box_matches)
-    # box_ratio = box_length / total_chars if total_chars > 0 else 0
-    # box_penalty = 1 / (1 + np.exp(-5 * (box_ratio - 0.5)))  # 使用sigmoid函数，中心点在0.5
-    # rewards -= box_penalty
+    box_pattern = r"\\boxed{([^}]+)}"
+    box_matches = re.findall(box_pattern, solution_str, re.DOTALL)
+    box_length = sum(len(match) + len("\\boxed{\}") for match in box_matches)
+    box_ratio = box_length / total_chars if total_chars > 0 else 0
+    box_penalty = 1 / (1 + np.exp(-5 * (box_ratio - 0.5)))  # 使用sigmoid函数，中心点在0.5
+    rewards -= box_penalty
     # # print(f"box_penalty: {box_penalty}")
 
     # rewards -= max(gt_penalty, box_penalty)
@@ -189,10 +189,10 @@ def diversity_reward(solution_str: str, ground_truth: str) -> float:
         # print(f"repeat_ratio: {repeat_ratio}")
     
     # 3. 对于过短的solution，给予惩罚
-    min_expected_length = 512
-    if len(solution_str) < min_expected_length:
-        rewards -= (min_expected_length - len(solution_str)) / min_expected_length
-    rewards = max(rewards, 0.0)
+    # min_expected_length = 512
+    # if len(solution_str) < min_expected_length:
+    #     rewards -= (min_expected_length - len(solution_str)) / min_expected_length
+    # rewards = max(rewards, 0.0)
     return rewards
 
 def compute_qas_score(solution_str: str, ground_truth: str) -> float:
