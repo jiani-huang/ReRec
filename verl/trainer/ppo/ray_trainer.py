@@ -765,30 +765,37 @@ class RayPPOTrainer:
 
     def _log_val_metrics(self, val_metrics: Dict[str, Any]) -> None:
         """Log validation metrics"""
-        # calculate average metrics for each category
+        # val_metrics结构: {with_history: {category: [metrics_dict, ...], ...}, ...}
         assert len(val_metrics) > 0, "No category metrics to log"
-        category_averages = {}
-        
-        
-        for category, metrics_list in val_metrics.items():
-            # print(f"Category: {category}, Metrics: {metrics_list}")
-            metrics = metrics_list[0].keys()  # Get the keys from the first dictionary in the list
-            category_averages[category] = {metric: np.mean([d[metric] for d in metrics_list]) for metric in metrics}
-            # print(f"Category: {category}, Metrics: {category_averages[category]}")
-        
-        # Log the average metrics for each category
-        for category, avg_metrics in category_averages.items():
-            self.logger.log(data={f"val/{category}/{k}": v for k, v in avg_metrics.items()}, step=self.global_steps)
+        for with_history, category_dict in val_metrics.items():
+            # 统计with_history分组下所有分数
+            all_scores = []
+            for category, metrics_list in category_dict.items():
+                # 统计该category下所有分数
+                scores = [d["ndcg@k"] for d in metrics_list if "ndcg@k" in d]
+                if scores:
+                    avg_score = np.mean(scores)
+                    self.logger.log(
+                        data={f"val/with_history_{with_history}/{category}/ndcg@k": avg_score},
+                        step=self.global_steps
+                    )
+                    all_scores.extend(scores)
+            # 统计with_history分组下的平均得分
+            if all_scores:
+                avg_with_history_score = np.mean(all_scores)
+                self.logger.log(
+                    data={f"val/with_history_{with_history}/ndcg@k": avg_with_history_score},
+                    step=self.global_steps
+                )
 
     def _validate(self):
         reward_tensor_lst = []
-        # Lists to collect samples for the table
         sample_inputs, sample_outputs, sample_labels, sample_scores, sample_metrics = [], [], [], [], []
         reward_metrics_lst = defaultdict(list)
-        category_metrics = defaultdict(list)  
+        # 嵌套字典: {with_history: {category: [metrics_dict, ...]}}
+        with_history_category_metrics = defaultdict(lambda: defaultdict(list))
         
         for batch_dict in self.val_dataloader:
-            # print("length of batch_dict: ", batch_dict[list(batch_dict.keys())[0]].shape)
             test_batch = DataProto.from_single_dict(batch_dict)
             # Store original inputs
             input_ids = test_batch.batch["input_ids"]
@@ -852,17 +859,16 @@ class RayPPOTrainer:
     
             # Process category-based metrics
             if "extra_info" in test_batch.non_tensor_batch:
-
-                # iterate over test_batch
                 for i, extra_info in enumerate(test_batch.non_tensor_batch["extra_info"]):
-                    category = extra_info["category"]
-                    # print(f"category: {category}")
-                    # print(f"reward_metrics: {reward_metrics}")
-
+                    category = extra_info.get("category", "unknown")
+                    assert "with_history" in extra_info, f"extra_info must contain with_history field"
+                    with_history = extra_info.get("with_history", False)
                     metrics_dict = {k: v[i] for k, v in reward_metrics.items()}
-                    category_metrics[category].append(metrics_dict)
+                    
+                    with_history_category_metrics[with_history][category].append(metrics_dict)
         
-        self._log_val_metrics(category_metrics)
+        # 日志输出
+        self._log_val_metrics(with_history_category_metrics)
         reward_metrics = [str(reward_dict) for reward_dict in reward_metrics]
         sample_metrics.extend(reward_metrics)
         self._maybe_log_val_generations(sample_inputs, sample_outputs, sample_labels, sample_scores)

@@ -1,153 +1,50 @@
-"""
-Preprocess the nq dataset to parquet format
-"""
-
-import pandas as pd
-import re
+from argparse import ArgumentParser
+from rec_with_history import main as rec_with_history_main
+from rec_without_history import main as rec_without_history_main
+from datasets import Dataset, concatenate_datasets
 import os
-import datasets
-import numpy as np
-import random
-import argparse
+import pandas as pd
 
+def main(args_with_history, args_without_history):
+    train_history_dataset, test_history_dataset = rec_with_history_main(args_with_history)
+    # 输出前5条数据
+    # print(train_history_dataset[:5])
+    # print(test_history_dataset[:5])
+    # print("*"*50)
+    train_without_history_dataset, _ = rec_without_history_main(args_without_history)
+    test_without_history_df = pd.read_parquet('/home/hjn/verl/data/movie_test_candidates.parquet')
+    test_without_history_dataset = Dataset.from_pandas(test_without_history_df)
+    # 输出前5条数据
+    # print(train_without_history_dataset[:5])
+    # print(test_without_history_dataset[:5])
+    # print("*"*50)
+    # 合并train数据集
+    train_dataset = concatenate_datasets([train_history_dataset, train_without_history_dataset])
+    test_dataset = concatenate_datasets([test_history_dataset, test_without_history_dataset])
 
-def load_movie_pool(movie_file='data/movies.dat'):
-    """从movies.dat文件加载电影池"""
-    movie_pool = []
-    with open(movie_file, 'r', encoding='utf-8') as f:
-        for line in f:
-            parts = line.strip().split('::')
-            if len(parts) >= 2:
-                movie_title = parts[1].strip()
-                movie_pool.append(movie_title)
-    return movie_pool
-
-def generate_candidates(ground_truth, qualified_items,  movie_pool, k=19):
-    """生成候选集
-    
-    Args:
-        ground_truth: 包含ground truth items的列表
-        movie_pool: 所有可用的电影列表
-        k: 每个positive item对应的negative items数量
-        
-    Returns:
-        list: 包含多个字典的列表，每个字典包含一个positive item和k个negative items
-    """
-    candidates = []
-    
-    # 从movie_pool中移除符合条件的items
-    qualified_items_set = list(set(qualified_items)) + list(set(ground_truth))
-    available_items = [item for item in movie_pool if item not in qualified_items_set]
-    
-    # 对每个ground truth item生成一条数据
-    for positive_item in ground_truth:
-        # 随机采样k个negative items
-        negative_items = np.random.choice(available_items, size=min(k, len(available_items)), replace=False)
-        assert len(negative_items) == k
-        candidates.append({
-            'positive': positive_item,
-            'negative': negative_items.tolist()
-        })
-    
-    return candidates
-
+    # 打乱数据集
+    train_dataset = train_dataset.shuffle(seed=args_with_history.seed)
+   
+    # 保存数据集
+    train_dataset.to_parquet(os.path.join(args_with_history.local_dir, f'{args_with_history.domain}_train_w_and_wo_history.parquet'))
+    test_dataset.to_parquet(os.path.join(args_with_history.local_dir, f'{args_with_history.domain}_test_w_and_wo_history.parquet'))
+    # test_history_dataset.to_parquet(os.path.join(args_with_history.local_dir, f'{args_with_history.domain}_test_history.parquet'))
+    # test_without_history_dataset.to_parquet(os.path.join(args_with_history.local_dir, f'{args_with_history.domain}_test_without_history.parquet'))
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser()
+    parser = ArgumentParser()
     parser.add_argument('--local_dir', default='./data')
     parser.add_argument('--domain', default='movie')
-    parser.add_argument('--src_file_path', default='./data/planning_rl_dataset.csv')
-    parser.add_argument('--movie_pool_path', default='./data/movies.dat')
+    parser.add_argument('--src_file_path', default='./data/RecBench+_movie_rl_dataset.csv')
+    parser.add_argument('--item_pool_path', default='./data/movies.dat')
     parser.add_argument('--k', type=int, default=19)
+    parser.add_argument('--hard_neg_num', type=int, default=3)
     parser.add_argument('--seed', type=int, default=42)
+    parser.add_argument('--train_size', type=int, default=5000)
+    parser.add_argument('--test_size', type=int, default=3000)
 
 
     args = parser.parse_args()
-    
-    # 设置随机种子
-    random.seed(args.seed)
-    np.random.seed(args.seed)
-
-    df = pd.read_csv(args.src_file_path)
-    movie_pool = load_movie_pool(args.movie_pool_path)
-    
-    instruction = r'''Given the user's query, select one movie that best matches the query from candidates. You should think step-by-step and explain why you choose this movie and concisely why you didn't choose the others. The final answer should be in \boxed{}.'''
-    # instruction = r'''Given the user's query, select 1 movies from the most relevant to the least relevant. You should think step-by-step, explain why you choose these movies and concisely why you didn’t choose the others. The final answer (separated by ';') should be in \boxed{}.'''
-    
-    def make_map_fn():
-        def process_fn(example, idx):
-            # 获取ground truth items
-            ground_truth = eval(example['target items'])
-            qualified_items = eval(example['qualified items'])
-            
-            # 为每个ground truth item生成一条数据
-            all_data = []
-            candidates_list = generate_candidates(ground_truth, qualified_items, movie_pool, args.k)
-            
-            for candidate in candidates_list:
-                # 构建candidates字符串,随机打乱顺序
-                candidates = candidate['negative']+[candidate['positive']]
-                random.shuffle(candidates)
-                assert len(candidates) == args.k+1
-                candidates_str = ';'.join(candidates)
-                
-                data = {
-                    "data_source": "movie_recommendation",
-                    "prompt":[
-                        {
-                            "role": "user",
-                            "content": instruction + "\nQuery: {}\nCandidates: {}".format(example["query"], candidates_str)
-                        }
-                    ],
-                    "reward_model":{
-                        "style": "rule",
-                        "ground_truth": candidate['positive'],
-                    },
-                    "ability": "recommendation",
-                    "extra_info": {
-                        "query": example["query"],
-                        "category": example["category"],
-                        "idx_in_category": example["idx in category"],
-                        "sharedRelationships": example["sharedRelationships"],
-                        "keywords": example["keywords"],
-                        "target_items": example["target items"],
-                        "qualified_items": example["qualified items"],
-                        "source_user": example["source user"],
-                        "user_history": example["user_history"],
-                        "candidates": candidates_str
-                    }
-                }
-                all_data.append(data)
-            return all_data
-        return process_fn
-
-    dataset = datasets.Dataset.from_pandas(df)
-    original_columns = dataset.column_names
-
-    split_datasets = dataset.train_test_split(test_size=0.3, seed=args.seed)
-    train_dataset = split_datasets['train']
-    test_dataset = split_datasets['test']
-    
-    # 处理数据集并展平结果
-    train_data = []
-    test_data = []
-    
-    for example, idx in zip(train_dataset, range(len(train_dataset))):
-        train_data.extend(make_map_fn()(example, idx))
-    
-    for example, idx in zip(test_dataset, range(len(test_dataset))):
-        test_data.extend(make_map_fn()(example, idx))
-    # 打乱数据
-    random.shuffle(train_data)
-    random.shuffle(test_data)
-    # 创建新的数据集
-    test_size = 6000
-    train_size = 8000
-    test_data = test_data[:test_size]
-    train_data = train_data[:train_size]
-    train_dataset = datasets.Dataset.from_list(train_data)
-    test_dataset = datasets.Dataset.from_list(test_data)
-
-    train_dataset.to_parquet(os.path.join(args.local_dir, '{}_train_candidates.parquet'.format(args.domain)))
-    test_dataset.to_parquet(os.path.join(args.local_dir, '{}_test_candidates.parquet'.format(args.domain)))
-    print('Done!')
+    args_with_history = args
+    args_without_history = args
+    main(args_with_history, args_without_history)

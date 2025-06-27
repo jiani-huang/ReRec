@@ -123,3 +123,6 @@ ENV/
 logs
 log
 outputs
+data/RecBench_book_rl_dataset.csv
+data/RecBench+_movie_rl_dataset.csv
+data/__MACOSX/._RecBench_book_rl_dataset.csv
