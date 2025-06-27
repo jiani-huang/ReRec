@@ -16,7 +16,7 @@ python3 -m verl.trainer.main_ppo \
     data.val_files=data/movie_test_candidates.parquet \
     data.train_batch_size=512 \
     data.max_prompt_length=512 \
-    data.max_response_length=1024 \
+    data.max_response_length=768 \
     data.filter_overlong_prompts=True \
     data.truncation='error' \
     data.shuffle=False \
@@ -69,4 +69,4 @@ python3 -m verl.trainer.main_ppo \
     trainer.curriculum_learning.uncertainty_metric=score \
     trainer.curriculum_learning.difficulty_threshold=0.1 \
     trainer.curriculum_learning.uncertainty_threshold=0.1 \
-    trainer.total_epochs=15 $@
+    trainer.total_epochs=10 $@

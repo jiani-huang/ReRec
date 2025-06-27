@@ -5,7 +5,7 @@ import matplotlib
 matplotlib.use('Agg')  # 使用非交互式后端
 import matplotlib.pyplot as plt
 import numpy as np
-from rec_token import compute_token_score
+from verl.utils.reward_score.rec_token import compute_token_score
 import re
 
 def visualize_token_scores(response_text, ground_truth, response_reward=1.0, min_ratio=0.7, max_ratio=1.0, mode="decrease"):
@@ -186,22 +186,11 @@ def run_tests():
     # )
 
     visualize_token_scores(
-        response_text="""Let's analyze the movie recommendations:
-         Star Wars revolutionized the film industry with its groundbreaking visuals.
-        The Godfather is considered one of the greatest films ever made.
-        
-        These recommendations are based on your preferences.
-
-        \\boxed{The Godfather (1972); The Shawshank Redemption (1994); Star Wars (1977)}
-
-        \\boxed{The Godfather (1972); The Shawshank Redemption (1994); Star Wars (1977)}
-        The Godfather (1972); The Shawshank Redemption (1994); Star Wars (1977)
-        The Godfather (1972); The Shawshank Redemption (1994); Star Wars (1977)
-        
+        response_text="""To find a suitable movie for the user given their queries, I'll follow these steps:\n\n1. **Identify Movies Featuring Anna Friel**:\n   - Temptress Moon is confirmed to have featured Anna Friel based on the user's query.\n   - Looking through the list of movies, I find two that feature Anna Friel:\n     - Roula (1995)\n     - Raise the Red Lantern (1991)\n\n2. **Choose a Candidate That Matches the User's Prefereces**:\n   - Given the user's interest in movies featuring Anna Friel, both Roula and Raise the Red Lantern would be appropriate. However, because it's mentioned that the user is particularly interested in Mandarin films, Raise the Red Lantern fits this criteria better as it was made in Mandarin. It tells the tale of a concubine in Imperial China during the 19th century.\n   - Roula, on the other hand, appears not to be in Mandarin.\n\n3. **Conclusion**:\n   - Since Raise the Red Lantern is in Mandarin and features Anna Friel as Nadja Zhang, it is the best match for the user's query.\n\nTherefore, I choose \\boxed{Raise the Red Lantern (1991)}.
        """,
-        ground_truth="Star Wars (1977); The Godfather (1972)",
+        ground_truth="...And Justice for All (1979)",
         response_reward=1.0,
-        mode="decrease",
+        mode="rule",
         min_ratio=0.7,
         max_ratio=1.0
     )
