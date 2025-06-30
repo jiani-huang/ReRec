@@ -5,10 +5,12 @@ import networkx as nx
 from typing import Optional
 from verl.utils.reward_score.rec import extract_recommendation
 import time
+import argparse
 from contextlib import asynccontextmanager
 
 # 全局变量存储图
 _G = None
+_dataset_type = "movie"  # 默认数据集类型
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -17,8 +19,16 @@ async def lifespan(app: FastAPI):
     global _G
     try:
         start_time = time.time()
-        _G = nx.read_gexf('data/item_attribute_graph.gexf')
-        print(f"Graph loaded successfully, take {time.time() - start_time} seconds")
+        # 根据数据集类型选择不同的图文件
+        if _dataset_type == "movie":
+            graph_file = 'data/movie_item_attribute_graph.gexf'
+        elif _dataset_type == "book":
+            graph_file = 'data/book_item_attribute_graph.gexf'
+        else:
+            raise ValueError(f"Invalid dataset type: {_dataset_type}")
+        
+        _G = nx.read_gexf(graph_file)
+        print(f"Graph loaded successfully from {graph_file}, take {time.time() - start_time} seconds")
     except Exception as e:
         raise Exception(f"Failed to load graph: {str(e)}")
     yield
@@ -150,17 +160,6 @@ class QASRequest(BaseModel):
 class QASResponse(BaseModel):
     qas_score: float
 
-@app.on_event("startup")
-async def startup_event():
-    """服务启动时加载图"""
-    global _G
-    try:
-        start_time = time.time()
-        _G = nx.read_gexf('data/item_attribute_graph.gexf')
-        print(f"Graph loaded successfully, take {time.time() - start_time} seconds")
-    except Exception as e:
-        raise Exception(f"Failed to load graph: {str(e)}")
-
 @app.post("/compute_qas", response_model=QASResponse)
 async def compute_qas_api(request: QASRequest):
     """计算QAS分数的API端点"""
@@ -174,4 +173,32 @@ async def compute_qas_api(request: QASRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 if __name__ == "__main__":
-    uvicorn.run("verl.utils.reward_score.qas_service:app", host="0.0.0.0", port=8000, reload=False)
+    # 添加命令行参数解析
+    parser = argparse.ArgumentParser(description="QAS Service")
+    parser.add_argument(
+        "--dataset", 
+        type=str, 
+        choices=["movie", "book"], 
+        default="movie",
+        help="Dataset type to load (movie or book), default: movie"
+    )
+    parser.add_argument(
+        "--host",
+        type=str,
+        default="0.0.0.0",
+        help="Host to bind the service, default: 0.0.0.0"
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="Port to bind the service, default: 8000"
+    )
+    
+    args = parser.parse_args()
+    
+    # 设置全局数据集类型
+    _dataset_type = args.dataset
+    
+    print(f"Starting QAS service with dataset: {_dataset_type}")
+    uvicorn.run("verl.utils.reward_score.qas_service:app", host=args.host, port=args.port, reload=False)
