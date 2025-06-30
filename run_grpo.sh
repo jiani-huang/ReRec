@@ -39,7 +39,7 @@ python3 -m verl.trainer.main_ppo \
     actor_rollout_ref.rollout.name=vllm \
     actor_rollout_ref.rollout.gpu_memory_utilization=0.5 \
     actor_rollout_ref.rollout.n=5 \
-    actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=128 \
+    actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=64 \
     actor_rollout_ref.ref.fsdp_config.param_offload=True \
     reward_model.reward_manager=naive \
     reward_model.tapo.min_token_reward_ratio=0.7 \
@@ -52,7 +52,7 @@ python3 -m verl.trainer.main_ppo \
     trainer.logger=['console','wandb'] \
     trainer.project_name=$PROJECT_NAME \
     trainer.experiment_name=$EXPERIMENT_NAME \
-    trainer.n_gpus_per_node=1 \
+    trainer.n_gpus_per_node=2 \
     trainer.nnodes=1 \
     trainer.save_freq=5 \
     trainer.test_freq=5 \
@@ -62,7 +62,7 @@ python3 -m verl.trainer.main_ppo \
     trainer.val_metric_mode="max" \
     trainer.rollout_data_dir=logs/$EXPERIMENT_NAME \
     trainer.validation_data_dir=logs/$EXPERIMENT_NAME \
-    trainer.resume_mode=disable \
+    trainer.resume_mode=auto \
     trainer.resume_from_path="" \
     trainer.curriculum_learning.enable=False \
     trainer.curriculum_learning.difficulty_metric=ndcg@k \

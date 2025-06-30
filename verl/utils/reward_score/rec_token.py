@@ -4,7 +4,7 @@ from transformers import PreTrainedTokenizer
 import re
 import warnings
 import math
-from rec import extract_recommendation
+from verl.utils.reward_score.rec import extract_recommendation
 
 def _create_flexible_pattern(item: str) -> str:
     '''删除末尾的括号和年份'''

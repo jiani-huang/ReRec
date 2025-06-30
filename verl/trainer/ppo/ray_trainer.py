@@ -1462,5 +1462,20 @@ class RayPPOTrainer:
                         collate_fn=collate_fn,
                         shuffle=False,  # 已经重新排序了，不需要再shuffle
                     )
-                
-                print(f"New dataloader created with {len(self.train_dataloader)} batches")
+                    print(f"New dataloader created with {len(self.train_dataloader)} batches")
+                else:
+                    print("Less than 1 batch, no need to create new dataloader")
+                    from verl.utils.dataset.rl_dataset import collate_fn as default_collate_fn
+                    collate_fn = default_collate_fn
+                    
+                    # 使用原始数据集重新创建dataloader
+                    self.train_dataloader = StatefulDataLoader(
+                        dataset=self.train_dataset,  # 使用原始训练数据集
+                        batch_size=self.config.data.get("gen_batch_size", self.config.data.train_batch_size),
+                        num_workers=self.config.data.get("dataloader_num_workers", 8),
+                        drop_last=True,
+                        collate_fn=collate_fn,
+                        shuffle=False,
+                    )
+                    
+
