@@ -5,7 +5,7 @@ set -x
 
 MODEL_PATH="/home/hjn/models/Qwen2.5-3B-Instruct"
 PROJECT_NAME="tapo_rec"
-EXPERIMENT_NAME="qwen2.5-3b-instruct-tapo-graphreward"
+EXPERIMENT_NAME="qwen2.5-3b-instruct-tapo-graphreward0.01-curriculum"
 
 export WANDB_API_KEY='20731d26783450f82c425ab0fcef2c078227c9c0'
 export WANDB_ENTITY='westphalia'
@@ -40,7 +40,7 @@ python3 -m verl.trainer.main_ppo \
     actor_rollout_ref.rollout.name=vllm \
     actor_rollout_ref.rollout.gpu_memory_utilization=0.5 \
     actor_rollout_ref.rollout.n=5 \
-    actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=32 \
+    actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=16 \
     actor_rollout_ref.ref.fsdp_config.param_offload=True \
     reward_model.reward_manager=tapo \
     reward_model.tapo.min_token_reward_ratio=0.75 \
@@ -66,9 +66,9 @@ python3 -m verl.trainer.main_ppo \
     trainer.validation_data_dir=logs/$EXPERIMENT_NAME \
     trainer.resume_mode=auto \
     trainer.resume_from_path="" \
-    trainer.curriculum_learning.enable=False \
+    trainer.curriculum_learning.enable=True \
     trainer.curriculum_learning.difficulty_metric=ndcg@k \
     trainer.curriculum_learning.uncertainty_metric=score \
     trainer.curriculum_learning.difficulty_threshold=0.1 \
     trainer.curriculum_learning.uncertainty_threshold=0.1 \
-    trainer.total_epochs=20 $@
+    trainer.total_epochs=50 $@

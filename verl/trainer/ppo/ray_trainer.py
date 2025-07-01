@@ -450,7 +450,8 @@ class CurriculumLearningManager:
                 train_samples.append(sample)
         
         # 对训练样本进行排序：先按uncertainty降序，再按difficulty升序
-        train_samples.sort(key=lambda x: (-x.uncertainty, x.difficulty))
+        # train_samples.sort(key=lambda x: (-x.uncertainty, x.difficulty))
+        train_samples.sort(key=lambda x: x.difficulty)
         
         return train_samples, easy_indices
 
@@ -765,35 +766,74 @@ class RayPPOTrainer:
 
     def _log_val_metrics(self, val_metrics: Dict[str, Any]) -> None:
         """Log validation metrics"""
-        # val_metrics结构: {with_history: {category: [metrics_dict, ...], ...}, ...}
+        # val_metrics结构: 
+        # {
+        #   True: {difficult_mode: {category: [metrics_dict, ...], ...}, ...},
+        #   False: {category: [metrics_dict, ...], ...}
+        # }
         assert len(val_metrics) > 0, "No category metrics to log"
-        for with_history, category_dict in val_metrics.items():
-            # 统计with_history分组下所有分数
-            all_scores = []
-            for category, metrics_list in category_dict.items():
-                # 统计该category下所有分数
-                scores = [d["ndcg@k"] for d in metrics_list if "ndcg@k" in d]
-                if scores:
-                    avg_score = np.mean(scores)
+        
+        for with_history, data_dict in val_metrics.items():
+            if with_history:
+                # 当with_history为True时，需要处理difficult_mode的嵌套结构
+                all_with_history_scores = []
+                for difficult_mode, category_dict in data_dict.items():
+                    all_difficult_mode_scores = []
+                    for category, metrics_list in category_dict.items():
+                        # 统计该category下所有分数
+                        scores = [d["ndcg@k"] for d in metrics_list if "ndcg@k" in d]
+                        if scores:
+                            avg_score = np.mean(scores)
+                            self.logger.log(
+                                data={f"val/with_history_{with_history}/{difficult_mode}/{category}/ndcg@k": avg_score},
+                                step=self.global_steps
+                            )
+                            all_difficult_mode_scores.extend(scores)
+                            all_with_history_scores.extend(scores)
+                    
+                    # 统计该difficult_mode下的平均得分
+                    if all_difficult_mode_scores:
+                        avg_difficult_mode_score = np.mean(all_difficult_mode_scores)
+                        self.logger.log(
+                            data={f"val/with_history_{with_history}/{difficult_mode}/ndcg@k": avg_difficult_mode_score},
+                            step=self.global_steps
+                        )
+                
+                # 统计with_history=True分组下的总平均得分
+                if all_with_history_scores:
+                    avg_with_history_score = np.mean(all_with_history_scores)
                     self.logger.log(
-                        data={f"val/with_history_{with_history}/{category}/ndcg@k": avg_score},
+                        data={f"val/with_history_{with_history}/ndcg@k": avg_with_history_score},
                         step=self.global_steps
                     )
-                    all_scores.extend(scores)
-            # 统计with_history分组下的平均得分
-            if all_scores:
-                avg_with_history_score = np.mean(all_scores)
-                self.logger.log(
-                    data={f"val/with_history_{with_history}/ndcg@k": avg_with_history_score},
-                    step=self.global_steps
-                )
+            else:
+                # 当with_history为False时，直接按category处理（保持原有逻辑）
+                all_scores = []
+                for category, metrics_list in data_dict.items():
+                    # 统计该category下所有分数
+                    scores = [d["ndcg@k"] for d in metrics_list if "ndcg@k" in d]
+                    if scores:
+                        avg_score = np.mean(scores)
+                        self.logger.log(
+                            data={f"val/with_history_{with_history}/{category}/ndcg@k": avg_score},
+                            step=self.global_steps
+                        )
+                        all_scores.extend(scores)
+                
+                # 统计with_history=False分组下的平均得分
+                if all_scores:
+                    avg_with_history_score = np.mean(all_scores)
+                    self.logger.log(
+                        data={f"val/with_history_{with_history}/ndcg@k": avg_with_history_score},
+                        step=self.global_steps
+                    )
 
     def _validate(self):
         reward_tensor_lst = []
         sample_inputs, sample_outputs, sample_labels, sample_scores, sample_metrics = [], [], [], [], []
         reward_metrics_lst = defaultdict(list)
-        # 嵌套字典: {with_history: {category: [metrics_dict, ...]}}
-        with_history_category_metrics = defaultdict(lambda: defaultdict(list))
+        # 使用更灵活的数据结构
+        with_history_category_metrics = {}
         
         for batch_dict in self.val_dataloader:
             test_batch = DataProto.from_single_dict(batch_dict)
@@ -865,7 +905,23 @@ class RayPPOTrainer:
                     with_history = extra_info.get("with_history", False)
                     metrics_dict = {k: v[i] for k, v in reward_metrics.items()}
                     
-                    with_history_category_metrics[with_history][category].append(metrics_dict)
+                    # 初始化数据结构
+                    if with_history not in with_history_category_metrics:
+                        with_history_category_metrics[with_history] = {}
+                    
+                    if with_history:
+                        # 当with_history为True时，进一步按difficult_mode分类
+                        difficult_mode = extra_info.get("difficulty_mode", "unknown")
+                        if difficult_mode not in with_history_category_metrics[with_history]:
+                            with_history_category_metrics[with_history][difficult_mode] = {}
+                        if category not in with_history_category_metrics[with_history][difficult_mode]:
+                            with_history_category_metrics[with_history][difficult_mode][category] = []
+                        with_history_category_metrics[with_history][difficult_mode][category].append(metrics_dict)
+                    else:
+                        # 当with_history为False时，直接按category分类
+                        if category not in with_history_category_metrics[with_history]:
+                            with_history_category_metrics[with_history][category] = []
+                        with_history_category_metrics[with_history][category].append(metrics_dict)
         
         # 日志输出
         self._log_val_metrics(with_history_category_metrics)
