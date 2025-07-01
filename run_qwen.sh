@@ -5,7 +5,7 @@ set -x
 
 MODEL_PATH="/home/hjn/models/Qwen2.5-3B-Instruct"
 PROJECT_NAME="tapo_rec"
-EXPERIMENT_NAME="qwen2.5-3b-instruct-tapo0.7-graphreward0.001-curriculum-book"
+EXPERIMENT_NAME="qwen2.5-3b-instruct-tapo0.7-graphreward0.01-curriculum"
 
 export WANDB_API_KEY='20731d26783450f82c425ab0fcef2c078227c9c0'
 export WANDB_ENTITY='westphalia'
@@ -13,8 +13,8 @@ export WANDB_ENTITY='westphalia'
 
 python3 -m verl.trainer.main_ppo \
     algorithm.adv_estimator=tapo \
-    data.train_files=/home/hjn/verl/data/book_train_w_and_wo_history.parquet \
-    data.val_files=/home/hjn/verl/data/book_test_w_and_wo_history.parquet \
+    data.train_files=/home/hjn/verl/data/movie_train_w_and_wo_history.parquet \
+    data.val_files=/home/hjn/verl/data/movie_test_w_and_wo_history.parquet \
     data.train_batch_size=512 \
     data.max_prompt_length=768 \
     data.max_response_length=768 \

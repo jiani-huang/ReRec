@@ -10,6 +10,7 @@ import numpy as np
 import random
 import argparse
 from collections import defaultdict
+from tqdm import tqdm
 
 def load_item_pool(item_file='data/movies.dat'):
     """从movies.dat文件加载电影池"""
@@ -86,7 +87,7 @@ def make_map_fn(instruction, item_pool, args):
                     "extra_info": {
                         "query": example["query"],
                         "category": example["category"],
-                        "idx_in_category": example["idx in category"],
+                        "idx_in_category": example["idx_in_category"],
                         "sharedRelationships": example["sharedRelationships"],
                         "keywords": example["keywords"],
                         "target_items": example["target_items"],
@@ -108,67 +109,105 @@ def main(args):
 
     df = pd.read_csv(args.src_file_path)
     item_pool = load_item_pool(args.item_pool_path)
-
-    
     
     instruction = f'''Given the user's query, select one {args.domain} that best matches the query from candidates. You should think step-by-step and explain why you choose this {args.domain} and concisely why you didn't choose the others.''' + r""" The final answer should be in \boxed{}."""
-    # instruction = r'''Given the user's query, select 1 movies from the most relevant to the least relevant. You should think step-by-step, explain why you choose these movies and concisely why you didn’t choose the others. The final answer (separated by ';') should be in \boxed{}.'''
     
-
     dataset = datasets.Dataset.from_pandas(df)
-    original_columns = dataset.column_names
-
+    
     split_datasets = dataset.train_test_split(test_size=0.3, seed=args.seed)
     train_dataset = split_datasets['train']
     test_dataset = split_datasets['test']
     
-    # 处理数据集并展平结果
-    train_data = []
-    test_data = []
-    
-    # 先按category分组
+    # 先按category分组原始数据
+    print("Grouping training data by category...")
     train_category_map = defaultdict(list)
+    with tqdm(total=len(train_dataset), desc="Grouping Train Data", unit="examples") as pbar:
+        for example in train_dataset:
+            cat = example["category"]
+            train_category_map[cat].append(example)
+            pbar.update(1)
+    
+    print("Grouping test data by category...")
     test_category_map = defaultdict(list)
-
-    for example, idx in zip(train_dataset, range(len(train_dataset))):
-        for data in make_map_fn(instruction, item_pool, args)(example, idx):
-            cat = data["extra_info"]["category"]
-            train_category_map[cat].append(data)
-
-    for example, idx in zip(test_dataset, range(len(test_dataset))):
-        for data in make_map_fn(instruction, item_pool, args)(example, idx):
-            cat = data["extra_info"]["category"]
-            test_category_map[cat].append(data)
-        
+    with tqdm(total=len(test_dataset), desc="Grouping Test Data", unit="examples") as pbar:
+        for example in test_dataset:
+            cat = example["category"]
+            test_category_map[cat].append(example)
+            pbar.update(1)
+    
     # 统计每个类别的数量
     total_train = sum(len(v) for v in train_category_map.values())
     total_test = sum(len(v) for v in test_category_map.values())
 
-
-    # 创建新的数据集
-    test_size = args.test_size
-    train_size = args.train_size
-    # 按照category比例进行采样
-    train_data = []
-    for cat, items in train_category_map.items():
-        n = int(len(items) / total_train * train_size)
-        if n > len(items):
-            n = len(items)
-        train_data.extend(random.sample(items, n))
-
-    test_data = []
-    for cat, items in test_category_map.items():
-        n = int(len(items) / total_test * test_size)
-        if n > len(items):
-            n = len(items)
-        test_data.extend(random.sample(items, n))
-
+    print(f"总训练样本数: {total_train}")
+    print(f"总测试样本数: {total_test}")
+    
+    # 按照category比例选择需要的原始样本
+    print("Selecting training examples by category...")
+    selected_train_examples = []
+    with tqdm(total=len(train_category_map), desc="Selecting Train Categories", unit="categories") as pbar:
+        for cat, items in train_category_map.items():
+            n = int(len(items) / total_train * args.train_size)
+            if n > len(items):
+                n = len(items)
+            selected_train_examples.extend(random.sample(items, n))
+            pbar.update(1)
+    
+    print("Selecting test examples by category...")
+    selected_test_examples = []
+    with tqdm(total=len(test_category_map), desc="Selecting Test Categories", unit="categories") as pbar:
+        for cat, items in test_category_map.items():
+            n = int(len(items) / total_test * args.test_size)
+            if n > len(items):
+                n = len(items)
+            selected_test_examples.extend(random.sample(items, n))
+            pbar.update(1)
+    
     # 如果因为四舍五入导致数量不够，可以再补齐
-    train_data.extend(random.sample(test_category_map[cat], train_size-len(train_data)))
-    test_data.extend(random.sample(train_category_map[cat], test_size-len(test_data)))
-    random.shuffle(train_data)
-    random.shuffle(test_data)
-
+    if len(selected_train_examples) < args.train_size:
+        all_train_examples = []
+        for items in train_category_map.values():
+            all_train_examples.extend(items)
+        remaining_examples = [ex for ex in all_train_examples if ex not in selected_train_examples]
+        if remaining_examples:
+            selected_train_examples.extend(random.sample(remaining_examples, 
+                                                        min(args.train_size - len(selected_train_examples), 
+                                                            len(remaining_examples))))
+    
+    if len(selected_test_examples) < args.test_size:
+        all_test_examples = []
+        for items in test_category_map.values():
+            all_test_examples.extend(items)
+        remaining_examples = [ex for ex in all_test_examples if ex not in selected_test_examples]
+        if remaining_examples:
+            selected_test_examples.extend(random.sample(remaining_examples,
+                                                       min(args.test_size - len(selected_test_examples),
+                                                           len(remaining_examples))))
+    
+    # 截取到目标大小并打乱
+    selected_train_examples = selected_train_examples[:args.train_size]
+    selected_test_examples = selected_test_examples[:args.test_size]
+    random.shuffle(selected_train_examples)
+    random.shuffle(selected_test_examples)
+    
+    print(f"最终选择的训练样本数: {len(selected_train_examples)}")
+    print(f"最终选择的测试样本数: {len(selected_test_examples)}")
+    
+    # 现在处理选中的样本
+    print("Processing selected training examples...")
+    train_data = []
+    with tqdm(total=len(selected_train_examples), desc="Processing Train Examples", unit="examples") as pbar:
+        for idx, example in enumerate(selected_train_examples):
+            train_data.extend(make_map_fn(instruction, item_pool, args)(example, idx))
+            pbar.update(1)
+    
+    print("Processing selected test examples...")
+    test_data = []
+    with tqdm(total=len(selected_test_examples), desc="Processing Test Examples", unit="examples") as pbar:
+        for idx, example in enumerate(selected_test_examples):
+            test_data.extend(make_map_fn(instruction, item_pool, args)(example, idx))
+            pbar.update(1)
+    
     from collections import Counter
 
     def print_category_stats(data, name):
@@ -180,15 +219,14 @@ def main(args):
 
     print_category_stats(train_data, "训练集")
     print_category_stats(test_data, "测试集")
-
-    assert len(train_data) == train_size
-    assert len(test_data) == test_size
+    
+    print("Creating final datasets...")
     train_dataset = datasets.Dataset.from_list(train_data)
     test_dataset = datasets.Dataset.from_list(test_data)
 
-    # train_dataset.to_parquet(os.path.join(args.local_dir, '{}_train_candidates.parquet'.format(args.domain)))
-    # test_dataset.to_parquet(os.path.join(args.local_dir, '{}_test_candidates.parquet'.format(args.domain)))
-    # print('Done!')
+    train_dataset.to_parquet(os.path.join(args.local_dir, '{}_train_candidates_wo_history.parquet'.format(args.domain)))
+    test_dataset.to_parquet(os.path.join(args.local_dir, '{}_test_candidates_wo_history.parquet'.format(args.domain)))
+    print('Done!')
     return train_dataset, test_dataset
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()

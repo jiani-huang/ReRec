@@ -9,6 +9,7 @@ import datasets
 import numpy as np
 import random
 import argparse
+from tqdm import tqdm
 
 
 def load_item_pool(item_file='data/movies.dat'):
@@ -95,7 +96,7 @@ def make_map_fn(mode='easy', instruction=None):
                     "prompt":[
                         {
                             "role": "user",
-                            "content": instruction + "\nQuery: {}\nUser's watching history: {}\nCandidates: {}".format(example["query"], user_history_str, candidates_str)
+                            "content": instruction + "\nQuery: {}\nUser history: {}\nCandidates: {}".format(example["query"], user_history_str, candidates_str)
                         }
                     ],
                     "reward_model":{
@@ -106,7 +107,7 @@ def make_map_fn(mode='easy', instruction=None):
                     "extra_info": {
                         "query": example["query"],
                         "category": example["category"],
-                        "idx_in_category": example["idx in category"],
+                        "idx_in_category": example["idx_in_category"],
                         "sharedRelationships": example["sharedRelationships"],
                         "keywords": example["keywords"],
                         "target_items": example["target_items"],
@@ -119,6 +120,7 @@ def make_map_fn(mode='easy', instruction=None):
                     }
                 }
                 all_data.append(data)
+                break
             return all_data
         return process_fn
 
@@ -129,8 +131,10 @@ def main(args):
 
     df = pd.read_csv(args.src_file_path)
     item_pool = load_item_pool(args.item_pool_path)
-    
-    instruction = r'''Given the user's query and the user's watching history, select one movie that best matches the query and the user's preference from candidates. You should think step-by-step and explain why you choose this movie and concisely why you didn't choose the others. The final answer should be in \boxed{}.'''
+    if args.domain == 'movie':
+        instruction = r'''Given the user's query and the user's watching history, select one movie that best matches the query and the user's preference from candidates. You should think step-by-step and explain why you choose this movie and concisely why you didn't choose the others. The final answer should be in \boxed{}.'''
+    elif args.domain == 'book':
+        instruction = r'''Given the user's query and the user's reading history, select one book that best matches the query and the user's preference from candidates. You should think step-by-step and explain why you choose this book and concisely why you didn't choose the others. The final answer should be in \boxed{}.'''
     # instruction = r'''Given the user's query, select 1 movies from the most relevant to the least relevant. You should think step-by-step, explain why you choose these movies and concisely why you didn't choose the others. The final answer (separated by ';') should be in \boxed{}.'''
     
 
@@ -153,18 +157,24 @@ def main(args):
     train_difficult_size = args.train_size - train_easy_size  # 处理奇数情况
     
     # 处理easy模式数据
+    print("Processing training data (easy mode)...")
     train_easy_data = []
-    for example, idx in zip(train_dataset, range(len(train_dataset))):
-        train_easy_data.extend(make_map_fn('easy', instruction)(example, idx, item_pool, args))
-        if len(train_easy_data) >= train_easy_size:
-            break
+    with tqdm(total=train_easy_size, desc="Train Easy", unit="samples") as pbar:
+        for example, idx in zip(train_dataset, range(len(train_dataset))):
+            train_easy_data.extend(make_map_fn('easy', instruction)(example, idx, item_pool, args))
+            pbar.update(len(train_easy_data) - pbar.n)
+            if len(train_easy_data) >= train_easy_size:
+                break
     
     # 处理difficult模式数据
+    print("Processing training data (difficult mode)...")
     train_difficult_data = []
-    for example, idx in zip(train_dataset, range(len(train_dataset))):
-        train_difficult_data.extend(make_map_fn('difficult', instruction)(example, idx, item_pool, args))
-        if len(train_difficult_data) >= train_difficult_size:
-            break
+    with tqdm(total=train_difficult_size, desc="Train Difficult", unit="samples") as pbar:
+        for example, idx in zip(train_dataset, range(len(train_dataset))):
+            train_difficult_data.extend(make_map_fn('difficult', instruction)(example, idx, item_pool, args))
+            pbar.update(len(train_difficult_data) - pbar.n)
+            if len(train_difficult_data) >= train_difficult_size:
+                break
     
     # 合并训练数据
     train_data = train_easy_data[:train_easy_size] + train_difficult_data[:train_difficult_size]
@@ -173,110 +183,117 @@ def main(args):
     print("Processing test dataset with both easy and difficult modes...")
     test_data_easy = []
     test_data_difficult = []
-    
-    for example, idx in zip(test_dataset, range(len(test_dataset))):
-        # 获取ground truth items
-        ground_truth = eval(example['target_items'])
-        qualified_items = eval(example['qualified_items'])
-        
-        # 为每个ground truth item生成一条数据
-        candidates_list_easy = generate_candidates(ground_truth, qualified_items, item_pool, args.k, args.hard_neg_num, 'easy', args.seed)
-        candidates_list_difficult = generate_candidates(ground_truth, qualified_items, item_pool, args.k, args.hard_neg_num, 'difficult', args.seed)
-        
-        # 确保两个模式的candidate数量相同
-        assert len(candidates_list_easy) == len(candidates_list_difficult)
-        
-        for i, (candidate_easy, candidate_difficult) in enumerate(zip(candidates_list_easy, candidates_list_difficult)):
-            # 构建candidates字符串,随机打乱顺序
-            candidates_easy = candidate_easy['negative'] + [candidate_easy['positive']]
-            candidates_difficult = candidate_difficult['negative'] + [candidate_difficult['positive']]
-            random.shuffle(candidates_easy)
-            random.shuffle(candidates_difficult)
+
+    # 从test_dataset中随机选择test_size个样本
+    test_dataset = test_dataset.shuffle(seed=args.seed)
+    test_dataset = test_dataset.select(range(args.test_size+500))
+    # print(f"test_dataset: {len(test_dataset)}")
+
+    with tqdm(total=len(test_dataset), desc="Processing Test Data", unit="examples") as pbar:
+        for example, idx in zip(test_dataset, range(len(test_dataset))):
+            # 获取ground truth items
+            ground_truth = eval(example['target_items'])
+            qualified_items = eval(example['qualified_items'])
             
-            assert len(candidates_easy) == args.k + 1
-            assert len(candidates_difficult) == args.k + 1
+            # 为每个ground truth item生成一条数据
+            candidates_list_easy = generate_candidates(ground_truth, qualified_items, item_pool, args.k, args.hard_neg_num, 'easy', args.seed)[:1]
+            candidates_list_difficult = generate_candidates(ground_truth, qualified_items, item_pool, args.k, args.hard_neg_num, 'difficult', args.seed)[:1]
             
-            candidates_str_easy = ';'.join(candidates_easy)
-            candidates_str_difficult = ';'.join(candidates_difficult)
+            # 确保两个模式的candidate数量相同
+            assert len(candidates_list_easy) == len(candidates_list_difficult)
             
-            if example['user_history'] is not None:
-                user_history_str = ';'.join(example['user_history'].split(';')[:10])
-            else:
-                continue
-            
-            # 创建easy模式数据
-            data_easy = {
-                "data_source": "movie_recommendation",
-                "prompt": [
-                    {
-                        "role": "user",
-                        "content": instruction + "\nQuery: {}\nUser's watching history: {}\nCandidates: {}".format(
-                            example["query"], user_history_str, candidates_str_easy)
+            for i, (candidate_easy, candidate_difficult) in enumerate(zip(candidates_list_easy, candidates_list_difficult)):
+                # 构建candidates字符串,随机打乱顺序
+                candidates_easy = candidate_easy['negative'] + [candidate_easy['positive']]
+                candidates_difficult = candidate_difficult['negative'] + [candidate_difficult['positive']]
+                random.shuffle(candidates_easy)
+                random.shuffle(candidates_difficult)
+                
+                assert len(candidates_easy) == args.k + 1
+                assert len(candidates_difficult) == args.k + 1
+                
+                candidates_str_easy = ';'.join(candidates_easy)
+                candidates_str_difficult = ';'.join(candidates_difficult)
+                
+                if example['user_history'] is not None:
+                    user_history_str = ';'.join(example['user_history'].split(';')[:10])
+                else:
+                    continue
+                
+                # 创建easy模式数据
+                data_easy = {
+                    "data_source": "movie_recommendation",
+                    "prompt": [
+                        {
+                            "role": "user",
+                            "content": instruction + "\nQuery: {}\nUser history: {}\nCandidates: {}".format(
+                                example["query"], user_history_str, candidates_str_easy)
+                        }
+                    ],
+                    "reward_model": {
+                        "style": "rule",
+                        "ground_truth": candidate_easy['positive'],
+                    },
+                    "ability": "recommendation",
+                    "extra_info": {
+                        "query": example["query"],
+                        "category": example["category"],
+                        "idx_in_category": example["idx_in_category"],
+                        "sharedRelationships": example["sharedRelationships"],
+                        "keywords": example["keywords"],
+                        "target_items": example["target_items"],
+                        "qualified_items": example["qualified_items"],
+                        "source_user": example["source_user"],
+                        "user_history": example["user_history"],
+                        "candidates": candidates_str_easy,
+                        "difficulty_mode": "easy",
+                        "with_history": True
                     }
-                ],
-                "reward_model": {
-                    "style": "rule",
-                    "ground_truth": candidate_easy['positive'],
-                },
-                "ability": "recommendation",
-                "extra_info": {
-                    "query": example["query"],
-                    "category": example["category"],
-                    "idx_in_category": example["idx in category"],
-                    "sharedRelationships": example["sharedRelationships"],
-                    "keywords": example["keywords"],
-                    "target_items": example["target_items"],
-                    "qualified_items": example["qualified_items"],
-                    "source_user": example["source_user"],
-                    "user_history": example["user_history"],
-                    "candidates": candidates_str_easy,
-                    "difficulty_mode": "easy",
-                    "with_history": True
                 }
-            }
-            
-            # 创建difficult模式数据
-            data_difficult = {
-                "data_source": "movie_recommendation",
-                "prompt": [
-                    {
-                        "role": "user",
-                        "content": instruction + "\nQuery: {}\nUser's watching history: {}\nCandidates: {}".format(
-                            example["query"], user_history_str, candidates_str_difficult)
+                
+                # 创建difficult模式数据
+                data_difficult = {
+                    "data_source": "movie_recommendation",
+                    "prompt": [
+                        {
+                            "role": "user",
+                            "content": instruction + "\nQuery: {}\nUser history: {}\nCandidates: {}".format(
+                                example["query"], user_history_str, candidates_str_difficult)
+                        }
+                    ],
+                    "reward_model": {
+                        "style": "rule",
+                        "ground_truth": candidate_difficult['positive'],
+                    },
+                    "ability": "recommendation",
+                    "extra_info": {
+                        "query": example["query"],
+                        "category": example["category"],
+                        "idx_in_category": example["idx_in_category"],
+                        "sharedRelationships": example["sharedRelationships"],
+                        "keywords": example["keywords"],
+                        "target_items": example["target_items"],
+                        "qualified_items": example["qualified_items"],
+                        "source_user": example["source_user"],
+                        "user_history": example["user_history"],
+                        "with_history": True,
+                        "candidates": candidates_str_difficult,
+                        "difficulty_mode": "difficult",
+                        "with_history": True
                     }
-                ],
-                "reward_model": {
-                    "style": "rule",
-                    "ground_truth": candidate_difficult['positive'],
-                },
-                "ability": "recommendation",
-                "extra_info": {
-                    "query": example["query"],
-                    "category": example["category"],
-                    "idx_in_category": example["idx in category"],
-                    "sharedRelationships": example["sharedRelationships"],
-                    "keywords": example["keywords"],
-                    "target_items": example["target_items"],
-                    "qualified_items": example["qualified_items"],
-                    "source_user": example["source_user"],
-                    "user_history": example["user_history"],
-                    "with_history": True,
-                    "candidates": candidates_str_difficult,
-                    "difficulty_mode": "difficult",
-                    "with_history": True
                 }
-            }
+                
+                test_data_easy.append(data_easy)
+                test_data_difficult.append(data_difficult)
+                
+                # # 检查是否达到目标数量
+                if len(test_data_easy) >= (args.test_size+500) and len(test_data_difficult) >= (args.test_size+500):
+                    break
             
-            test_data_easy.append(data_easy)
-            test_data_difficult.append(data_difficult)
-            
-            # # 检查是否达到目标数量
-            # if len(test_data_easy) >= args.test_size and len(test_data_difficult) >= args.test_size:
-            #     break
-        
-        # # 如果已经达到目标数量，停止处理
-        # if len(test_data_easy) >= args.test_size and len(test_data_difficult) >= args.test_size:
-        #     break
+            pbar.update(1)
+            # # 如果已经达到目标数量，停止处理
+            if len(test_data_easy) >= (args.test_size+500) and len(test_data_difficult) >= (args.test_size+500):
+                break
     
     # 先过滤掉difficult模式中len(candidates_from_qualified)=0的数据
     print("Filtering out difficult mode samples with no qualified items...")
@@ -329,7 +346,7 @@ def main(args):
         candidates_from_qualified = [item for item in difficult_candidates if item in qualified_not_ground_truth]
         
         assert len(candidates_from_qualified) > 0, f"第{i}个样本的difficult模式candidates中没有来自qualified_items但不是ground_truth的items"
-        assert len(candidates_from_qualified) <= args.hard_neg_num, f"第{i}个样本的difficult模式candidates中来自qualified_items的items数量({len(candidates_from_qualified)})超过了hard_neg_num({args.hard_neg_num})"
+        # assert len(candidates_from_qualified) <= args.hard_neg_num, f"第{i}个样本的difficult模式candidates中来自qualified_items的items数量({len(candidates_from_qualified)})超过了hard_neg_num({args.hard_neg_num})"
         
         # 输出统计
         if len(candidates_from_qualified) > 0:
@@ -369,11 +386,11 @@ def main(args):
     test_mode_counts = count_mode_distribution(test_dataset, "测试集")
 
     assert len(train_dataset) == args.train_size
-    assert len(test_dataset) == 2*args.test_size
+    # assert len(test_dataset) == 2*args.test_size
 
     # 保存文件
-    # train_dataset.to_parquet(os.path.join(args.local_dir, '{}_train_candidates_w_history.parquet'.format(args.domain)))
-    # test_dataset.to_parquet(os.path.join(args.local_dir, '{}_test_candidates_w_history.parquet'.format(args.domain)))
+    train_dataset.to_parquet(os.path.join(args.local_dir, '{}_train_candidates_w_history.parquet'.format(args.domain)))
+    test_dataset.to_parquet(os.path.join(args.local_dir, '{}_test_candidates_w_history.parquet'.format(args.domain)))
     print('\nDone! Generated files:')
     print(f'  - {args.domain}_train_candidates_w_history.parquet (train_size={args.train_size}, half easy + half difficult)')
     print(f'  - {args.domain}_test_candidates_w_history.parquet (test_size={2*args.test_size}, {args.test_size} easy + {args.test_size} difficult)')

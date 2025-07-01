@@ -13,6 +13,9 @@ from typing import List, Dict, Any
 
 import pandas as pd
 from vllm import LLM, SamplingParams
+import requests
+from openai import OpenAI
+from tqdm import tqdm
 
 
 def load_dataset(data_path: str) -> pd.DataFrame:
@@ -49,36 +52,46 @@ def predict_and_save_batch(
     output_dir: str,
     batch_idx: int,
     total_batches: int,
-    include_prompts: bool = False
+    include_prompts: bool = False,
+    api_url: str = None,
+    api_key: str = None,
+    max_tokens: int = 2048
 ):
     """预测一个batch并保存为单独的JSON文件"""
     print(f"处理批次 {batch_idx + 1}/{total_batches}")
-    
-    # 进行预测
-    batch_outputs = llm.generate(batch_prompts, sampling_params)
-    
-    # 提取预测结果
     predictions = []
-    for output in batch_outputs:
-        generated_text = output.outputs[0].text.strip()
-        predictions.append(generated_text)
-    
+    if api_url:
+        # 使用openai库的OpenAI client
+        client = OpenAI(base_url=api_url, api_key=api_key or 'EMPTY')
+        for prompt in tqdm(batch_prompts):
+            try:
+                completion = client.chat.completions.create(
+                    model=args.model_path.split('/')[-1],
+                    messages=[{"role": "user", "content": prompt}],
+                    max_tokens=max_tokens
+                )
+                text = completion.choices[0].message.content.strip()
+                predictions.append(text)
+            except Exception as e:
+                print(f"API推理失败: {e}")
+                predictions.append("")
+    else:
+        # 本地推理
+        batch_outputs = llm.generate(batch_prompts, sampling_params)
+        for output in batch_outputs:
+            generated_text = output.outputs[0].text.strip()
+            predictions.append(generated_text)
     # 创建结果DataFrame
     result_df = batch_df.copy()
     result_df['prediction'] = predictions[:len(batch_df)]
-    
     if include_prompts:
         result_df['prompt'] = batch_prompts[:len(batch_df)]
-    
     # 保存这个batch的结果为单独的JSON文件
     try:
-        
         batch_filename = f"batch_{batch_idx:04d}.json"
         batch_path = os.path.join(output_dir, batch_filename)
-        
         result_df.to_json(batch_path, orient='records', indent=2, force_ascii=False)
         print(f"批次 {batch_idx + 1} 结果已保存到: {batch_path}，包含 {len(result_df)} 条记录")
-        
     except Exception as e:
         print(f"保存批次 {batch_idx + 1} 结果失败: {e}")
         import traceback
@@ -150,98 +163,83 @@ def predict_with_vllm(
     final_output_path: str,
     max_tokens: int = 2048,
     batch_size: int = 128,
-    include_prompts: bool = False
+    include_prompts: bool = False,
+    api_url: str = None,
+    api_key: str = None
 ):
     """使用vllm进行预测并逐batch保存"""
-    print(f"正在加载模型: {model_path}")
-    
-    try:
-        # 初始化LLM
+    if api_url:
+        model_path = model_path.split('/')[-1]
+        print(f"使用API方式推理: {api_url}, model={model_path}")
+        llm = None
+        sampling_params = None
+    else:
+        print(f"正在加载模型: {model_path}")
+        # try:
         llm = LLM(
             model=model_path,
             trust_remote_code=True,
-            tensor_parallel_size=1,  # 可以根据GPU数量调整
+            tensor_parallel_size=1,
             gpu_memory_utilization=0.8
         )
-        
-        # 设置采样参数
         sampling_params = SamplingParams(
             max_tokens=max_tokens
         )
-        
-        print(f"开始预测，共 {len(prompts)} 个样本，批处理大小: {batch_size}")
-        
-        # 创建batch输出目录
-        os.makedirs(output_dir, exist_ok=True)
-        
-        # 逐batch处理并保存
-        total_batches = (len(prompts) + batch_size - 1) // batch_size
-        
-        for i in range(0, len(prompts), batch_size):
-            batch_prompts = prompts[i:i + batch_size]
-            batch_df = df.iloc[i:i + batch_size].reset_index(drop=True)
-            
-            # 预测并保存这个batch
-            predict_and_save_batch(
-                llm=llm,
-                sampling_params=sampling_params,
-                batch_prompts=batch_prompts,
-                batch_df=batch_df,
-                output_dir=output_dir,
-                batch_idx=i // batch_size,
-                total_batches=total_batches,
-                include_prompts=include_prompts
-            )
-        
-        print(f"所有批次预测完成!")
-        
-        # 合并所有batch文件
-        merge_batch_files(output_dir, final_output_path)
-        
-    except Exception as e:
-        print(f"模型加载或预测失败: {e}")
-        sys.exit(1)
+        # except Exception as e:
+        #     print(f"模型加载或预测失败: {e}")
+        #     sys.exit(1)
+    print(f"开始预测，共 {len(prompts)} 个样本，批处理大小: {batch_size}")
+    os.makedirs(output_dir, exist_ok=True)
+    total_batches = (len(prompts) + batch_size - 1) // batch_size
+    for i in range(0, len(prompts), batch_size):
+        batch_prompts = prompts[i:i + batch_size]
+        batch_df = df.iloc[i:i + batch_size].reset_index(drop=True)
+        predict_and_save_batch(
+            llm=llm,
+            sampling_params=sampling_params,
+            batch_prompts=batch_prompts,
+            batch_df=batch_df,
+            output_dir=output_dir,
+            batch_idx=i // batch_size,
+            total_batches=total_batches,
+            include_prompts=include_prompts,
+            api_url=api_url,
+            api_key=api_key,
+            max_tokens=max_tokens
+        )
+    print(f"所有批次预测完成!")
+    merge_batch_files(output_dir, final_output_path)
 
 
 def main():
     parser = argparse.ArgumentParser(description="使用vllm进行预测")
-    parser.add_argument("--model_path", type=str, default="/home/hjn/models/ReQRec-book", help="模型路径")
-    parser.add_argument("--data_path", type=str, default="data/movie_test_w_and_wo_history.parquet", help="数据集路径")
-    parser.add_argument("--output_path", type=str, default="predictions/ReQRec-book_movie_predictions.json", help="最终输出文件路径")
-    parser.add_argument("--batch_dir", type=str, default="predictions/batches", help="batch文件保存目录")
+    parser.add_argument("--model_path", type=str, default="/home/hjn/models/DeepSeek-R1-Distill-Qwen-7B", help="模型路径")
+    parser.add_argument("--data_path", type=str, default="/home/hjn/verl/data/movie_test_w_and_wo_history.parquet", help="数据集路径")
+    parser.add_argument("--output_path", type=str, default="/home/hjn/predictions/DeepSeek-R1-Distill-Qwen-7B_movie_predictions.json", help="最终输出文件路径")
+    parser.add_argument("--batch_dir", type=str, default="/home/hjn/predictions/DeepSeek-R1-Distill-Qwen-7B_movie_predictions/batches", help="batch文件保存目录")
     parser.add_argument("--max_tokens", type=int, default=2048, help="最大生成长度")
-    parser.add_argument("--batch_size", type=int, default=1024, help="批处理大小")
+    parser.add_argument("--batch_size", type=int, default=20000, help="批处理大小")
     parser.add_argument("--include_prompts", action="store_true", help="是否在输出中包含提示词")
-    parser.add_argument("--clean_batch_files", action="store_true", help="合并后是否清理batch文件")
-    
+    parser.add_argument("--clean_batch_files", default=True, help="合并后是否清理batch文件")
+    parser.add_argument("--api-url", type=str, default="", help="vllm openai兼容api地址，如 http://127.0.0.1:8801/v1")
+    parser.add_argument("--api-key", type=str, default=None, help="api key，默认EMPTY")
     global args
     args = parser.parse_args()
-    
-    # 检查文件路径
     if not os.path.exists(args.data_path):
         print(f"错误: 数据集文件不存在: {args.data_path}")
         sys.exit(1)
-    
-    if not os.path.exists(args.model_path):
+    if not args.api_url and not os.path.exists(args.model_path):
         print(f"错误: 模型路径不存在: {args.model_path}")
         sys.exit(1)
-    
-    # 创建输出目录
     output_dir = os.path.dirname(args.output_path)
     if output_dir and not os.path.exists(output_dir):
         os.makedirs(output_dir, exist_ok=True)
-    
     print("=" * 50)
     print("开始预测流程")
     print("=" * 50)
-    
-    # 1. 加载数据集
     df = load_dataset(args.data_path)
-    
-    # 2. 创建提示词
+    df = df[df['prompt'].apply(lambda x: len(x[0]['content'])) <= 32768]
     prompts = create_prompts(df)
-    
-    # 3. 进行预测并逐batch保存
     predict_with_vllm(
         model_path=args.model_path,
         df=df,
@@ -250,9 +248,10 @@ def main():
         final_output_path=args.output_path,
         max_tokens=args.max_tokens,
         batch_size=args.batch_size,
-        include_prompts=args.include_prompts
+        include_prompts=args.include_prompts,
+        api_url=args.api_url,
+        api_key=args.api_key
     )
-    
     print("=" * 50)
     print("预测完成!")
     print("=" * 50)

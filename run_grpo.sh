@@ -3,17 +3,17 @@ set -x
 # If you are using vllm<=0.6.3, you might need to set the following environment variable to avoid bugs:
 # export VLLM_ATTENTION_BACKEND=XFORMERS
 
-MODEL_PATH="/home/hjn/models/Qwen2.5-3B-Instruct"
+MODEL_PATH="/home/hjn/models/Llama-3.2-3B-Instruct"
 PROJECT_NAME="tapo_rec"
-EXPERIMENT_NAME="qwen2.5-3b-instruct-grpo-w-and-wo-history-book"
+EXPERIMENT_NAME="llama-3.2-3b-instruct-grpo-w-and-wo-history-movie"
 
 export WANDB_API_KEY='20731d26783450f82c425ab0fcef2c078227c9c0'
 export WANDB_ENTITY='westphalia'
 
 python3 -m verl.trainer.main_ppo \
     algorithm.adv_estimator=grpo \
-    data.train_files=data/book_train_w_and_wo_history.parquet \
-    data.val_files=data/book_test_w_and_wo_history.parquet \
+    data.train_files=/home/hjn/verl/data/movie_train_w_and_wo_history.parquet \
+    data.val_files=/home/hjn/verl/data/movie_test_w_and_wo_history.parquet \
     data.train_batch_size=512 \
     data.max_prompt_length=768\
     data.max_response_length=768 \
@@ -23,10 +23,11 @@ python3 -m verl.trainer.main_ppo \
     actor_rollout_ref.actor.clip_ratio_high=0.2 \
     actor_rollout_ref.model.path=$MODEL_PATH \
     actor_rollout_ref.actor.optim.lr=5e-6 \
+    actor_rollout_ref.rollout.enforce_eager=True \
     actor_rollout_ref.actor.loss_agg_mode='token-mean' \
     actor_rollout_ref.model.use_remove_padding=True \
     actor_rollout_ref.actor.ppo_mini_batch_size=256 \
-    actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=8 \
+    actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=4 \
     actor_rollout_ref.actor.use_kl_loss=True \
     actor_rollout_ref.actor.kl_loss_coef=0.01 \
     actor_rollout_ref.actor.kl_loss_type=low_var_kl \
@@ -34,17 +35,17 @@ python3 -m verl.trainer.main_ppo \
     actor_rollout_ref.model.enable_gradient_checkpointing=True \
     actor_rollout_ref.actor.fsdp_config.param_offload=False \
     actor_rollout_ref.actor.fsdp_config.optimizer_offload=False \
-    actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=128 \
+    actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=64 \
     actor_rollout_ref.rollout.tensor_model_parallel_size=1 \
     actor_rollout_ref.rollout.name=vllm \
     actor_rollout_ref.rollout.gpu_memory_utilization=0.5 \
     actor_rollout_ref.rollout.n=5 \
-    actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=64 \
+    actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=4 \
     actor_rollout_ref.ref.fsdp_config.param_offload=True \
     reward_model.reward_manager=naive \
     reward_model.tapo.min_token_reward_ratio=0.7 \
     reward_model.tapo.max_token_reward_ratio=1.0 \
-    custom_reward_function.path=verl/utils/reward_score/rec.py \
+    custom_reward_function.path=/home/hjn/verl/verl/utils/reward_score/rec.py \
     custom_reward_function.name=reward_func \
     custom_reward_function.dual_graph_enhanced=False \
     algorithm.use_kl_in_reward=False \
@@ -52,11 +53,11 @@ python3 -m verl.trainer.main_ppo \
     trainer.logger=['console','wandb'] \
     trainer.project_name=$PROJECT_NAME \
     trainer.experiment_name=$EXPERIMENT_NAME \
-    trainer.n_gpus_per_node=2 \
+    trainer.n_gpus_per_node=1 \
     trainer.nnodes=1 \
     trainer.save_freq=5 \
     trainer.test_freq=5 \
-    trainer.val_before_train=True \
+    trainer.val_before_train=False \
     trainer.max_actor_ckpt_to_keep=3 \
     trainer.val_metric_key="val/ndcg@k" \
     trainer.val_metric_mode="max" \

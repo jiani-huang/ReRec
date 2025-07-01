@@ -35,7 +35,7 @@ python scripts/model_merger.py merge \
 For more details, please refer to documentation:
 https://verl.readthedocs.io/en/latest/advance/checkpoint.html#convert-fsdp-and-megatron-checkpoints-to-huggingface-format-model
 """
-
+from __future__ import annotations
 import argparse
 import os
 import re

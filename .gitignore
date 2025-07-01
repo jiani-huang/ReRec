@@ -123,6 +123,7 @@ ENV/
 logs
 log
 outputs
+data/
 data/RecBench_book_rl_dataset.csv
 data/RecBench+_movie_rl_dataset.csv
 data/__MACOSX/._RecBench_book_rl_dataset.csv
@@ -131,3 +132,4 @@ run_grpo.sh
 predictions/
 run_grpo.sh
 run_qwen.sh
+
