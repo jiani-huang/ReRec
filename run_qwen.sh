@@ -13,8 +13,8 @@ export WANDB_ENTITY='westphalia'
 
 python3 -m verl.trainer.main_ppo \
     algorithm.adv_estimator=tapo \
-    data.train_files=/home/hjn/verl/data/movie_train_w_and_wo_history.parquet \
-    data.val_files=/home/hjn/verl/data/movie_test_w_and_wo_history.parquet \
+    data.train_files=/home/hjn/verl/data/book_train_w_and_wo_history.parquet \
+    data.val_files=/home/hjn/verl/data/book_test_w_and_wo_history.parquet \
     data.train_batch_size=512 \
     data.max_prompt_length=768 \
     data.max_response_length=768 \
@@ -48,14 +48,14 @@ python3 -m verl.trainer.main_ppo \
     reward_model.tapo.mode=rule \
     custom_reward_function.path=verl/utils/reward_score/rec.py \
     custom_reward_function.name=reward_func \
-    custom_reward_function.dual_graph_enhanced=True \
+    custom_reward_function.dual_graph_enhanced=False \
     algorithm.use_kl_in_reward=False \
     trainer.critic_warmup=0 \
     trainer.logger=['console','wandb'] \
     trainer.project_name=$PROJECT_NAME \
     trainer.experiment_name=$EXPERIMENT_NAME \
-    trainer.n_gpus_per_node=2 \
-    trainer.nnodes=1 \
+    trainer.n_gpus_per_node=1 \
+    trainer.nnodes=2 \
     trainer.save_freq=5 \
     trainer.test_freq=5 \
     trainer.val_before_train=True \
