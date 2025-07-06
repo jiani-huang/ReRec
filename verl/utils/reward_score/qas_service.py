@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 
 # 全局变量存储图
 _G = None
-_dataset_type = "movie"  # 默认数据集类型
+_dataset_type = "book"  # 默认数据集类型
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

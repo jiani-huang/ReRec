@@ -273,8 +273,8 @@ def compute_score(solution_str: str, ground_truth: str, score_type=['recommendat
         'recommendation': 1.0,
         'think_length': 0.1,
         'diversity': 0.1,
-        'qas': 0.01,
-        'ias': 0.01
+        'qas': 0.001,
+        'ias': 0.001
     }
         
     solution_str = re.sub(r"\s*(<|>|/)\s*", r"\1", solution_str)  # handle qwen2.5vl-32b format

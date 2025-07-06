@@ -5,15 +5,15 @@ set -x
 
 MODEL_PATH="/home/hjn/models/Qwen2.5-3B-Instruct"
 PROJECT_NAME="tapo_rec"
-EXPERIMENT_NAME="qwen2.5-3b-instruct-grpo-w-and-wo-history"
+EXPERIMENT_NAME="qwen2.5-3b-instruct-grpo-w-and-wo-history-book"
 
 export WANDB_API_KEY='20731d26783450f82c425ab0fcef2c078227c9c0'
 export WANDB_ENTITY='westphalia'
 
 python3 -m verl.trainer.main_ppo \
     algorithm.adv_estimator=grpo \
-    data.train_files=data/movie_train_w_and_wo_history.parquet \
-    data.val_files=data/movie_test_w_and_wo_history.parquet \
+    data.train_files=data/book_train_w_and_wo_history.parquet \
+    data.val_files=data/book_test_w_and_wo_history.parquet \
     data.train_batch_size=512 \
     data.max_prompt_length=768\
     data.max_response_length=768 \
@@ -69,4 +69,4 @@ python3 -m verl.trainer.main_ppo \
     trainer.curriculum_learning.uncertainty_metric=score \
     trainer.curriculum_learning.difficulty_threshold=0.1 \
     trainer.curriculum_learning.uncertainty_threshold=0.1 \
-    trainer.total_epochs=10 $@
+    trainer.total_epochs=15 $@
