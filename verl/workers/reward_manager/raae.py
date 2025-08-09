@@ -21,7 +21,7 @@ from verl.utils.reward_score import _default_compute_score
 import warnings
 import math
 
-class TAPORewardManager:
+class RAAERewardManager:
     """The reward manager."""
 
     def __init__(self, tokenizer, num_examine, compute_score=None, compute_token_score=None, reward_fn_key="data_source", 
@@ -103,7 +103,7 @@ class TAPORewardManager:
             # Original Naive Reward Manager Set the reward score to the last token of the response
             # reward_tensor[i, valid_response_length - 1] = reward
 
-            # TAPO Set the reward score for each token of the response
+            # RAAE Set the reward score for each token of the response
             token_scores, _ = self.compute_token_score(
                 valid_response_ids=valid_response_ids,
                 ground_truth=ground_truth,

@@ -99,19 +99,19 @@ def compute_data_metrics(batch: DataProto, use_critic: bool = True) -> Dict[str,
             - response_length/mean, max, min, clip_ratio: Statistics about response lengths
             - prompt_length/mean, max, min, clip_ratio: Statistics about prompt lengths
     """
-    # 获取response部分的mask
+    # Get mask for response part
     max_response_length = batch.batch["responses"].shape[-1]
     response_mask = batch.batch["attention_mask"][:, -max_response_length:].bool()
 
-    # 将无效位置设置为一个足够小的值（比如-inf），这样max就不会选到它们
+    # Set invalid positions to a sufficiently small value (like -inf) so max won't select them
     token_level_scores = batch.batch["token_level_scores"].clone()
     token_level_rewards = batch.batch["token_level_rewards"].clone()
     
-    # 使用mask处理
+    # Use mask processing
     token_level_scores.masked_fill_(~response_mask, float('-inf'))
     token_level_rewards.masked_fill_(~response_mask, float('-inf'))
     
-    # 然后再取max
+    # Then take max
     sequence_score = token_level_scores.max(-1).values
     sequence_reward = token_level_rewards.max(-1).values
 

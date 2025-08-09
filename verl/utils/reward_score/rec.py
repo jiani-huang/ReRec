@@ -68,33 +68,33 @@ def calculate_recommendation_metrics(recommendation, ground_truth, k=1):
     Returns:
         dict: Dictionary containing precision@k, recall@k, f1@k, ndcg@k and hit@k scores
     """
-    # 只取前k个推荐
+    # Only take top k recommendations
     recommendation = list(set(recommendation))[:k]
     ground_truth = list(set(ground_truth))
     
-    # 计算precision@k
+    # Calculate precision@k
     hits = sum(1 for item in recommendation if item in ground_truth)
     precision_at_k = hits / min(len(recommendation), k) if k > 0 else 0.0
     
-    # 计算recall@k
+    # Calculate recall@k
     recall_at_k = hits / len(ground_truth) if len(ground_truth) > 0 else 0.0
     
-    # 计算f1@k
+    # Calculate f1@k
     f1_at_k = 2 * (precision_at_k * recall_at_k) / (precision_at_k + recall_at_k) if (precision_at_k + recall_at_k) > 0 else 0.0
     
-    # 计算hit@k
+    # Calculate hit@k
     hit_at_k = 1.0 if hits > 0 else 0.0
     
-    # 计算ndcg@k
+    # Calculate ndcg@k
     dcg = 0.0
     idcg = 0.0
     
-    # 计算DCG
+    # Calculate DCG
     for i, item in enumerate(recommendation):
         if item in ground_truth:
             dcg += 1.0 / np.log2(i + 2)  # i+2 because log2(1) = 0
             
-    # 计算IDCG (理想情况下的DCG)
+    # Calculate IDCG (ideal DCG)
     for i in range(min(len(ground_truth), k)):
         idcg += 1.0 / np.log2(i + 2)
         
@@ -140,60 +140,6 @@ def recommendation_reward(solution_str, ground_truth, metrics='ndcg@k', k=1):
         
     return metric_scores['recommendation'], metric_scores
 
-
-
-def diversity_reward(solution_str: str, ground_truth: str) -> float:
-    rewards = 1.0  # 从1.0开始，根据多样性问题进行惩罚
-    
-    # 1. 计算与ground truth的重叠惩罚
-    if type(ground_truth) == str:
-        ground_truth = ground_truth.split(';')
-
-    gt_items = set(ground_truth)
-    gt_items = {re.sub(r'\s\(\d{4}\)$', '', item.strip().strip('\'').strip('"')).strip() for item in gt_items}
-    
-    # 计算ground truth items在solution中的占比
-    solution_lower = solution_str.lower()
-    total_chars = len(solution_str)
-    gt_chars_count = sum(len(item) * solution_lower.count(item_lower) for item, item_lower in zip(gt_items, [i.lower() for i in gt_items]))
-    gt_ratio = gt_chars_count / total_chars if total_chars > 0 else 0
-    gt_penalty = 1 / (1 + np.exp(-5 * (gt_ratio - 0.5)))  # 使用sigmoid函数，中心点在0.5
-    rewards -= gt_penalty
-
-    # # 2.计算\boxed{}内容的占比
-    box_pattern = r"\\boxed{([^}]+)}"
-    box_matches = re.findall(box_pattern, solution_str, re.DOTALL)
-    box_length = sum(len(match) + len("\\boxed{\}") for match in box_matches)
-    box_ratio = box_length / total_chars if total_chars > 0 else 0
-    box_penalty = 1 / (1 + np.exp(-5 * (box_ratio - 0.5)))  # 使用sigmoid函数，中心点在0.5
-    rewards -= box_penalty
-    # # print(f"box_penalty: {box_penalty}")
-
-    # rewards -= max(gt_penalty, box_penalty)
-    # print(f"gt_ratio: {gt_ratio}")
-    # 2. 计算答案内部token重复度惩罚
-    tokens = solution_str.split()
-    if tokens:
-        # 计算token的重复率
-        token_freq = {}
-        for token in tokens:
-            token = token.lower()
-            token_freq[token] = token_freq.get(token, 0) + 1
-        
-        # 计算重复率
-        repeat_ratio = 1 - (len(set(token.lower() for token in tokens)) / len(tokens)) 
-        
-        repeat_penalty = 1 / (1 + np.exp(-5 * (repeat_ratio - 0.5)))  # 使用sigmoid函数，中心点在0.5
-        rewards -= repeat_penalty
-        # print(f"repeat_penalty: {repeat_penalty}")
-        # print(f"repeat_ratio: {repeat_ratio}")
-    
-    # 3. 对于过短的solution，给予惩罚
-    # min_expected_length = 512
-    # if len(solution_str) < min_expected_length:
-    #     rewards -= (min_expected_length - len(solution_str)) / min_expected_length
-    # rewards = max(rewards, 0.0)
-    return rewards
 
 def compute_qas_score(solution_str: str, ground_truth: str) -> float:
     # 配置重试策略

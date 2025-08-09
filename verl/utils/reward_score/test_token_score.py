@@ -1,8 +1,8 @@
 import torch
 from transformers import AutoTokenizer
 import matplotlib
-# 在导入 plt 之前设置后端
-matplotlib.use('Agg')  # 使用非交互式后端
+# Set backend before importing plt
+matplotlib.use('Agg')  # Use non-interactive backend
 import matplotlib.pyplot as plt
 import numpy as np
 from verl.utils.reward_score.rec_token import compute_token_score
@@ -10,24 +10,24 @@ import re
 
 def visualize_token_scores(response_text, ground_truth, response_reward=1.0, min_ratio=0.7, max_ratio=1.0, mode="decrease"):
     """
-    可视化展示token rewards
+    Visualize token rewards
     
     Args:
-        response_text: 响应文本
-        ground_truth: ground truth items，用分号分隔
-        response_reward: 整体response的reward分数
-        min_ratio: token reward的最小比例
-        max_ratio: token reward的最大比例
-        mode: 评分模式，可选 "decrease" 或 "rule"
+        response_text: Response text
+        ground_truth: Ground truth items, separated by semicolons
+        response_reward: Overall response reward score
+        min_ratio: Minimum ratio for token reward
+        max_ratio: Maximum ratio for token reward
+        mode: Scoring mode, can be "decrease" or "rule"
     """
-    # 初始化tokenizer
+    # Initialize tokenizer
     tokenizer = AutoTokenizer.from_pretrained('gpt2')
     
-    # 编码response文本
+    # Encode response text
     response_ids = tokenizer.encode(response_text, add_special_tokens=False)
     response_tensor = torch.tensor(response_ids)
     
-    # 计算token scores，同时获取token_positions
+    # Calculate token scores, also get token_positions
     token_scores, token_positions = compute_token_score(
         valid_response_ids=response_tensor,
         ground_truth=ground_truth,
@@ -38,28 +38,28 @@ def visualize_token_scores(response_text, ground_truth, response_reward=1.0, min
         mode=mode
     )
     
-    # 解码每个token
+    # Decode each token
     tokens = [tokenizer.decode([id_]) for id_ in response_ids]
     
-    # 创建两个子图
+    # Create two subplots
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(20, 6), height_ratios=[1, 0.3])
     
-    # 在第一个子图中绘制reward热力图
+    # Draw reward heatmap in first subplot
     scores_array = token_scores.numpy().reshape(1, -1)
     im1 = ax1.imshow(scores_array, cmap='YlOrRd', aspect='auto')
     
-    # 添加token文本标签到第一个子图
+    # Add token text labels to first subplot
     ax1.set_xticks(range(len(tokens)))
     ax1.set_xticklabels(tokens, rotation=45, ha='right')
     ax1.set_yticks([])
     
-    # 添加颜色条
+    # Add colorbar
     plt.colorbar(im1, ax=ax1, label='Token Reward')
     
-    # 设置第一个子图的标题
+    # Set title for first subplot
     ax1.set_title(f"Token Rewards (Mode: {mode})\nGround Truth: {ground_truth}")
     
-    # 在第二个子图中显示是否为ground truth token
+    # Show whether it's ground truth token in second subplot
     gt_mask = torch.zeros_like(response_tensor, dtype=torch.float32)
     for start_token, end_token in token_positions:
         gt_mask[start_token:end_token] = 1.0
@@ -67,19 +67,19 @@ def visualize_token_scores(response_text, ground_truth, response_reward=1.0, min
     gt_array = gt_mask.numpy().reshape(1, -1)
     im2 = ax2.imshow(gt_array, cmap='binary', aspect='auto')
     
-    # 添加token文本标签到第二个子图
+    # Add token text labels to second subplot
     ax2.set_xticks(range(len(tokens)))
     ax2.set_xticklabels(tokens, rotation=45, ha='right')
     ax2.set_yticks([])
     
-    # 设置第二个子图的标题
+    # Set title for second subplot
     ax2.set_title("Ground Truth Tokens (Black = GT Token)")
     
-    # 调整布局
+    # Adjust layout
     plt.tight_layout()
     
-    # 打印详细信息
-    print(f"\n{'='*20} 测试用例 {'='*20}")
+    # Print detailed information
+    print(f"\n{'='*20} Test Case {'='*20}")
     print(f"Mode: {mode}")
     print(f"Response text: {response_text}")
     print(f"Ground truth: {ground_truth}")
@@ -92,15 +92,15 @@ def visualize_token_scores(response_text, ground_truth, response_reward=1.0, min
     print(f"Response length: {len(response_text)} characters")
     print(f"Average token reward: {token_scores.mean().item():.4f}")
     
-    # 保存图形
+    # Save figure
     plt.savefig(f'token_rewards_{mode}.png')
     plt.close()
 
 def run_tests():
     """
-    运行所有测试用例
+    Run all test cases
     """
-    # 测试decrease模式
+    # Test decrease mode
 #     print("\n=== Testing Decrease Mode ===")
 #     visualize_token_scores(
 #        response_text="""Let's talk about Star Wars. It's a great movie. 
@@ -118,9 +118,9 @@ def run_tests():
 #        response_reward=1.0
 #    )
     
-#     # 测试rule模式
+#     # Test rule mode
 #     print("\n=== Testing Rule Mode ===")
-#     # 测试用例1：简单的推荐部分测试
+#     # Test case 1: Simple recommendation part test
 #     visualize_token_scores(
 #         response_text="""\\boxed{Star Wars; The Matrix}""",
 #         ground_truth="Star Wars",
@@ -130,7 +130,7 @@ def run_tests():
 #         max_ratio=1.0
 #     )
     
-#     # 测试用例2：带年份的推荐部分测试
+#     # Test case 2: Recommendation part test with year
 #     visualize_token_scores(
 #         response_text="""\\boxed{Star Wars (1977); The Matrix (1999)}""",
 #         ground_truth="Star Wars",
@@ -140,7 +140,7 @@ def run_tests():
 #         max_ratio=1.0
 #     )
     
-#     # 测试用例3：完整的推荐部分测试
+#     # Test case 3: Complete recommendation part test
 #     visualize_token_scores(
 #         response_text="""Here are my recommendations:
 #         \\boxed{The Godfather (1972); The Shawshank Redemption (1994); Star Wars (1977); The Matrix (1999)}
@@ -153,7 +153,7 @@ def run_tests():
 #         max_ratio=1.0
 #     )
     
-#     # 测试用例4：推理部分测试
+#     # Test case 4: Reasoning part test
 #     visualize_token_scores(
 #         response_text="""Let's analyze the movie recommendations:
 #         \\boxed{The Matrix (1999); Inception (2010); Interstellar (2014)}
@@ -169,7 +169,7 @@ def run_tests():
 #         max_ratio=1.0
 #     )
     
-    # 测试用例5：混合情况测试
+    # Test case 5: Mixed situation test
     # visualize_token_scores(
     #     response_text="""Let's analyze the movie recommendations:
     #     \\boxed{The Godfather (1972); The Shawshank Redemption (1994); Star Wars (1977)}
@@ -196,14 +196,14 @@ def run_tests():
     )
 
 if __name__ == "__main__":
-    # 使用更通用的字体设置
+    # Use more general font settings
     try:
-        # 尝试使用系统默认字体
+        # Try to use system default font
         plt.rcParams['font.family'] = 'DejaVu Sans'
     except:
-        # 如果失败，使用默认配置
+        # If failed, use default configuration
         plt.rcParams['font.family'] = 'sans-serif'
     
-    # 确保可以显示负号
+    # Ensure negative signs can be displayed
     plt.rcParams['axes.unicode_minus'] = False
     run_tests() 

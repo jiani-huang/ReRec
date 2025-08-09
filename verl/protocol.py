@@ -753,12 +753,12 @@ class DataProto:
 
     def copy(self) -> "DataProto":
         """
-        创建当前 DataProto 对象的深拷贝。
+        Create a deep copy of the current DataProto object.
         
         Returns:
-            DataProto: 一个新的 DataProto 对象，包含所有数据的深拷贝
+            DataProto: A new DataProto object containing deep copies of all data
         """
-        # 复制 batch (TensorDict)
+        # Copy batch (TensorDict)
         if self.batch is not None:
             new_batch = TensorDict(
                 source={k: v.clone() for k, v in self.batch.items()},
@@ -767,15 +767,15 @@ class DataProto:
         else:
             new_batch = None
         
-        # 复制 non_tensor_batch (字典中的 numpy 数组)
+        # Copy non_tensor_batch (numpy arrays in dictionary)
         new_non_tensor_batch = {
             k: v.copy() for k, v in self.non_tensor_batch.items()
         }
         
-        # 复制 meta_info (使用深拷贝以确保嵌套字典也被复制)
+        # Copy meta_info (use deep copy to ensure nested dictionaries are also copied)
         new_meta_info = copy.deepcopy(self.meta_info)
         
-        # 创建新的 DataProto 实例
+        # Create new DataProto instance
         return type(self)(
             batch=new_batch,
             non_tensor_batch=new_non_tensor_batch,

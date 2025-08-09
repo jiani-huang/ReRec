@@ -206,7 +206,7 @@ reward_model:
   use_dynamic_bsz: ${critic.use_dynamic_bsz}
   forward_max_token_len_per_gpu: ${critic.forward_max_token_len_per_gpu}
   reward_manager: naive
-  tapo:
+  raae:
     min_token_reward_ratio: 0.7
     max_token_reward_ratio: 1.0
     mode: rule

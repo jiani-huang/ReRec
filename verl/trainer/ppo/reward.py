@@ -75,13 +75,13 @@ def load_reward_manager(config, tokenizer, num_examine, **reward_kwargs):
         from verl.workers.reward_manager import DAPORewardManager
 
         reward_manager_cls = DAPORewardManager
-    elif reward_manager_name == "tapo":
-        from verl.workers.reward_manager import TAPORewardManager
+    elif reward_manager_name == "raae":
+        from verl.workers.reward_manager import RAAERewardManager
 
-        reward_manager_cls = TAPORewardManager
-        min_token_reward_ratio = config.reward_model.tapo.get("min_token_reward_ratio", 0.7)
-        max_token_reward_ratio = config.reward_model.tapo.get("max_token_reward_ratio", 1.0)
-        mode = config.reward_model.tapo.get("mode", "rule")
+        reward_manager_cls = RAAERewardManager
+        min_token_reward_ratio = config.reward_model.raae.get("min_token_reward_ratio", 0.7)
+        max_token_reward_ratio = config.reward_model.raae.get("max_token_reward_ratio", 1.0)
+        mode = config.reward_model.raae.get("mode", "rule")
     else:
         raise NotImplementedError
 
@@ -99,7 +99,7 @@ def load_reward_manager(config, tokenizer, num_examine, **reward_kwargs):
         else:
             final_compute_score = _default_compute_score
     
-    if reward_manager_name == "tapo":
+    if reward_manager_name == "raae":
         from verl.utils.reward_score.rec_token import compute_token_score
         # from verl.utils.reward_score.rec_token_inversed import compute_token_score
         return reward_manager_cls(

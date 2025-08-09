@@ -8,18 +8,18 @@ import time
 import argparse
 from contextlib import asynccontextmanager
 
-# 全局变量存储图
+# Global variable to store graph
 _G = None
-_dataset_type = "book"  # 默认数据集类型
+_dataset_type = "book"  # Default dataset type
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """服务生命周期管理"""
-    # 启动时加载图
+    """Service lifecycle management"""
+    # Load graph on startup
     global _G
     try:
         start_time = time.time()
-        # 根据数据集类型选择不同的图文件
+        # Select different graph files based on dataset type
         if _dataset_type == "movie":
             graph_file = 'data/movie_item_attribute_graph.gexf'
         elif _dataset_type == "book":
@@ -32,10 +32,10 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         raise Exception(f"Failed to load graph: {str(e)}")
     yield
-    # 关闭时清理资源
+    # Clean up resources on shutdown
     _G = None
 
-# 创建 FastAPI 应用实例
+# Create FastAPI application instance
 app = FastAPI(lifespan=lifespan)
 
 def compute_qas(G, recommended_item, target_items, epsilon=0.01):
@@ -53,17 +53,17 @@ def compute_qas(G, recommended_item, target_items, epsilon=0.01):
     """
     def get_attribute_neighborhood(G, items, mode='recommendation'):
         """
-        获取与items相连的属性集合
+        Get attribute sets connected to items
         
         Args:
             G (nx.Graph): Bipartite item-attribute graph.
             items: Single item (str) or set of items (set/list).
-            mode (str): 'recommendation' 或 'target'，用于区分不同的处理模式
-                - 'recommendation': 返回推荐item的所有属性
-                - 'target': 返回target items的共享属性
+            mode (str): 'recommendation' or 'target', used to distinguish different processing modes
+                - 'recommendation': Return all attributes of recommended item
+                - 'target': Return shared attributes of target items
             
         Returns:
-            set: 根据mode返回相应的属性集合
+            set: Return corresponding attribute sets based on mode
         """
         if isinstance(items, str):
             items = {items}

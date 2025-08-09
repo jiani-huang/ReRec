@@ -83,15 +83,7 @@ class AdvantageEstimator(str, Enum):
     """
     Using an enumeration class to avoid spelling errors in adv_estimator
     """
-
-    GAE = "gae"
-    GRPO = "grpo"
-    REINFORCE_PLUS_PLUS = "reinforce_plus_plus"
-    REINFORCE_PLUS_PLUS_BASELINE = "reinforce_plus_plus_baseline"
-    REMAX = "remax"
-    RLOO = "rloo"
-    GRPO_PASSK = "grpo_passk"
-    TAPO = "tapo"
+    RAAE = "raae"
 
 @dataclass
 class ResourcePoolManager:
@@ -191,77 +183,9 @@ def compute_advantage(data: DataProto, adv_estimator, gamma=1.0, lam=1.0, num_re
     if "response_mask" not in data.batch:
         data.batch["response_mask"] = compute_response_mask(data)
     # prepare response group
-    # TODO: add other ways to estimate advantages
-    if adv_estimator == AdvantageEstimator.GAE:
-        advantages, returns = core_algos.compute_gae_advantage_return(
-            token_level_rewards=data.batch["token_level_rewards"],
-            values=data.batch["values"],
-            response_mask=data.batch["response_mask"],
-            gamma=gamma,
-            lam=lam,
-        )
-        data.batch["advantages"] = advantages
-        data.batch["returns"] = returns
-    elif adv_estimator == AdvantageEstimator.GRPO:
-        # TODO: test on more adv estimator type
-        grpo_calculation_mask = data.batch["response_mask"]
-        if multi_turn:
-            # If multi-turn, replace the mask with the relevant part of loss_mask
-            response_length = grpo_calculation_mask.size(1)  # Get length from the initial response mask
-            grpo_calculation_mask = data.batch["loss_mask"][:, -response_length:]  # This mask is the one intended for GRPO
-        # Call compute_grpo_outcome_advantage with parameters matching its definition
-        advantages, returns = core_algos.compute_grpo_outcome_advantage(
-            token_level_rewards=data.batch["token_level_rewards"],
-            response_mask=grpo_calculation_mask,
-            index=data.non_tensor_batch["uid"],
-            norm_adv_by_std_in_grpo=norm_adv_by_std_in_grpo,
-        )
-        data.batch["advantages"] = advantages
-        data.batch["returns"] = returns
-    elif adv_estimator == AdvantageEstimator.GRPO_PASSK:
-        advantages, returns = core_algos.compute_grpo_passk_outcome_advantage(
-            token_level_rewards=data.batch["token_level_rewards"],
-            response_mask=data.batch["response_mask"],
-            index=data.non_tensor_batch["uid"],
-            norm_adv_by_std_in_grpo=norm_adv_by_std_in_grpo,
-        )
-        data.batch["advantages"] = advantages
-        data.batch["returns"] = returns
-    elif adv_estimator == AdvantageEstimator.REINFORCE_PLUS_PLUS_BASELINE:
-        advantages, returns = core_algos.compute_reinforce_plus_plus_baseline_outcome_advantage(
-            token_level_rewards=data.batch["token_level_rewards"],
-            response_mask=data.batch["response_mask"],
-            index=data.non_tensor_batch["uid"],
-        )
-        data.batch["advantages"] = advantages
-        data.batch["returns"] = returns
-    elif adv_estimator == AdvantageEstimator.REINFORCE_PLUS_PLUS:
-        advantages, returns = core_algos.compute_reinforce_plus_plus_outcome_advantage(
-            token_level_rewards=data.batch["token_level_rewards"],
-            response_mask=data.batch["response_mask"],
-            gamma=gamma,
-        )
-        data.batch["advantages"] = advantages
-        data.batch["returns"] = returns
-    elif adv_estimator == AdvantageEstimator.REMAX:
-        advantages, returns = core_algos.compute_remax_outcome_advantage(
-            token_level_rewards=data.batch["token_level_rewards"],
-            reward_baselines=data.batch["reward_baselines"],
-            response_mask=data.batch["response_mask"],
-        )
-
-        data.batch["advantages"] = advantages
-        data.batch["returns"] = returns
-    elif adv_estimator == AdvantageEstimator.RLOO:
-        advantages, returns = core_algos.compute_rloo_outcome_advantage(
-            token_level_rewards=data.batch["token_level_rewards"],
-            response_mask=data.batch["response_mask"],
-            index=data.non_tensor_batch["uid"],
-        )
-        data.batch["advantages"] = advantages
-        data.batch["returns"] = returns
-    elif adv_estimator == AdvantageEstimator.TAPO:
-        advantages, returns = core_algos.compute_tapo_outcome_advantage(
+    
+    if adv_estimator == AdvantageEstimator.RAAE:
+        advantages, returns = core_algos.compute_raae_outcome_advantage(
             token_level_rewards=data.batch["token_level_rewards"],
             response_mask=data.batch["response_mask"],
             index=data.non_tensor_batch["uid"],
@@ -284,65 +208,65 @@ def _timer(name: str, timing_raw: Dict[str, float]):
 
 @dataclass
 class SampleData:
-    """存储单个样本的所有相关信息"""
-    original_data: Any  # 原始batch数据,含有多个样本，有batch, non_tensor_batch, meta_info三个属性
-    extra_infos: List[Dict[str, Any]] = field(default_factory=list)  # 该样本所有reward的额外信息
+    """Store all relevant information for a single sample"""
+    original_data: Any  # Original batch data containing multiple samples with batch, non_tensor_batch, meta_info three attributes
+    extra_infos: List[Dict[str, Any]] = field(default_factory=list)  # Additional information for all rewards of this sample
 
 @dataclass
 class EpochCollectedData:
-    """存储一个epoch中收集的所有样本数据及其相关信息"""
-    samples: Dict[int, SampleData]  # key是样本的原始索引，value是该样本的所有信息
-    n_repeats: int  # 每个样本重复生成的次数
+    """Store all sample data and related information collected in an epoch"""
+    samples: Dict[int, SampleData]  # key is the original index of the sample, value is all information of this sample
+    n_repeats: int  # Number of times each sample is repeated
     
     @classmethod
     def create_empty(cls, n_repeats):
-        """创建一个空的数据收集器"""
+        """Create an empty data collector"""
         return cls(samples={}, n_repeats=n_repeats)
     
     def append_batch(self, batch_idx_start: int, sample_data, is_original: bool = True, rewards=None, extra_infos=None):
         """
-        添加一个batch的数据
+        Add a batch of data
         
         Args:
-            batch_idx_start: 这个batch中第一个样本的原始索引
-            sample_data: batch中的原始数据(DataProto对象或None)
-            is_original: 是否是原始数据（未经过repeat的）
-            rewards: batch中所有response的reward列表
-            extra_infos: batch中所有response的额外信息列表
+            batch_idx_start: Original index of the first sample in this batch
+            sample_data: Original data in the batch (DataProto object or None)
+            is_original: Whether it is original data (not repeated)
+            rewards: List of rewards for all responses in the batch
+            extra_infos: List of additional information for all responses in the batch
         """
         if is_original:
-            # 处理原始batch数据
+            # Process original batch data
             assert sample_data is not None, "sample_data cannot be None when is_original=True"
             assert isinstance(sample_data, DataProto), "sample_data must be DataProto when is_original=True"
             
-            # 使用batch_size属性获取batch大小
-            batch_size = len(sample_data)  # 使用__len__方法获取batch大小
+            # Use batch_size attribute to get batch size
+            batch_size = len(sample_data)  # Use __len__ method to get batch size
             
-            # 检查索引的连续性
+            # Check index continuity
             if len(self.samples) > 0:
                 max_existing_idx = max(self.samples.keys())
                 assert batch_idx_start == max_existing_idx + 1, \
                     f"Non-continuous batch index: expected {max_existing_idx + 1}, got {batch_idx_start}"
             
-            # 为每个样本创建一个DataProto对象
+            # Create a DataProto object for each sample
             for i in range(batch_size):
                 orig_idx = batch_idx_start + i
                 if orig_idx not in self.samples:
-                    # 使用__getitem__方法获取单个样本
-                    single_sample = sample_data[i]  # 这里会返回DataProtoItem
+                    # Use __getitem__ method to get single sample
+                    single_sample = sample_data[i]  # This will return DataProtoItem
                     self.samples[orig_idx] = SampleData(original_data=single_sample)
                 else:
                     assert False, f"Sample index {orig_idx} already exists"
         else:
-            # 处理生成后的数据
+            # Process generated data
             assert extra_infos is not None, \
                 "At least one of rewards or extra_infos must be provided when is_original=False"
             
             if extra_infos is not None:
-                # 假设extra_infos中的第一个列表的长度代表样本数
+                # Assume the length of the first list in extra_infos represents the number of samples
                 first_key = next(iter(extra_infos.keys()))
                 batch_size = len(extra_infos[first_key]) // self.n_repeats
-                # 确保每个extra_info的长度都相同且是n_repeats的整数倍
+                # Ensure each extra_info has the same length and is an integer multiple of n_repeats
                 for k, v in extra_infos.items():
                     assert len(v) == batch_size * self.n_repeats, \
                         f"Length mismatch in extra_infos: key {k} has length {len(v)}, " \
@@ -350,11 +274,11 @@ class EpochCollectedData:
             
             for i in range(batch_size):
                 orig_idx = batch_idx_start + i
-                # 确保对应的原始样本存在
+                # Ensure the corresponding original sample exists
                 assert orig_idx in self.samples, f"Original sample with index {orig_idx} not found"
                 
                 if extra_infos is not None:
-                    # 收集该样本的所有response的额外信息
+                    # Collect additional information for all responses of this sample
                     sample_extra_infos = []
                     for j in range(self.n_repeats):
                         response_idx = i * self.n_repeats + j
@@ -365,15 +289,15 @@ class EpochCollectedData:
                     self.samples[orig_idx].extra_infos.extend(sample_extra_infos)
 
     def validate_data(self):
-        """验证收集的数据是否完整且正确"""
-        # 检查索引的连续性
+        """Validate that the collected data is complete and correct"""
+        # Check index continuity
         indices = sorted(self.samples.keys())
         assert len(indices) > 0, "No samples collected"
         assert indices[0] == 0, f"First sample index should be 0, got {indices[0]}"
         assert indices[-1] == len(indices) - 1, \
             f"Missing samples: expected {len(indices)} samples, got max index {indices[-1]}"
         
-        # 检查每个样本的rewards和extra_infos数量
+        # Check the number of rewards and extra_infos for each sample
         for idx, sample in self.samples.items():
             if len(sample.extra_infos) > 0:
                 assert len(sample.extra_infos) == self.n_repeats, \
@@ -381,7 +305,7 @@ class EpochCollectedData:
 
 
 class CurriculumSample:
-    """用于课程学习的样本信息"""
+    """Sample information for curriculum learning"""
     def __init__(self, original_data: Any, difficulty: float, uncertainty: float):
         self.original_data = original_data
         self.difficulty = difficulty
@@ -389,29 +313,29 @@ class CurriculumSample:
     
     @staticmethod
     def compute_cv(values: List[float]) -> float:
-        """计算变异系数 (Coefficient of Variation)"""
+        """Compute coefficient of variation (CV)"""
         if not values:
             return 0.0
         values = np.array(values)
-        return np.std(values) / (np.mean(values) + 1e-8)  # 添加小值避免除零
+        return np.std(values) / (np.mean(values) + 1e-8)  # Add small value to avoid division by zero
 
 class CurriculumLearningManager:
-    """管理课程学习的样本选择和排序"""
+    """Manage sample selection and ordering for curriculum learning"""
     def __init__(self, config):
         self.config = config
-        self.easy_samples: Dict[int, CurriculumSample] = {}  # 存储easy样本
+        self.easy_samples: Dict[int, CurriculumSample] = {}  # Store easy samples
         
     def process_samples(self, epoch_data: EpochCollectedData) -> Tuple[List[CurriculumSample], List[int]]:
-        """处理样本，返回训练样本和easy样本的索引"""
+        """Process samples, return training samples and easy sample indices"""
         curriculum_config = self.config.trainer.curriculum_learning
         difficulty_metric = curriculum_config.difficulty_metric
         uncertainty_metric = curriculum_config.uncertainty_metric
         
-        # 收集所有样本的信息
+        # Collect information for all samples
         all_samples: Dict[int, CurriculumSample] = {}
         
         for idx, sample_data in epoch_data.samples.items():
-            # 获取所有response的指标值
+            # Get metric values for all responses
             difficulty_values = []
             uncertainty_values = []
             
@@ -422,7 +346,7 @@ class CurriculumLearningManager:
                 if uncertainty_metric in extra_info:
                     uncertainty_values.append(extra_info[uncertainty_metric])
             
-            # 计算difficulty（取平均值）和uncertainty（计算变异系数）
+            # Calculate difficulty (take average) and uncertainty (compute coefficient of variation)
             avg_difficulty = np.mean(difficulty_values) if difficulty_values else 1.0
             uncertainty = CurriculumSample.compute_cv(uncertainty_values)
             
@@ -432,7 +356,7 @@ class CurriculumLearningManager:
                 uncertainty=uncertainty
             )
         
-        # 根据阈值划分样本
+        # Divide samples according to thresholds
         difficulty_threshold = curriculum_config.difficulty_threshold
         uncertainty_threshold = curriculum_config.uncertainty_threshold
         
@@ -442,14 +366,14 @@ class CurriculumLearningManager:
         for idx, sample in all_samples.items():
             # if sample.uncertainty < uncertainty_threshold and sample.difficulty < difficulty_threshold:
             if sample.difficulty < difficulty_threshold:
-                # Easy样本：uncertainty和difficulty都低于阈值
+                # Easy samples: both uncertainty and difficulty are below threshold
                 easy_indices.append(idx)
                 self.easy_samples[idx] = sample
             else:
-                # 训练样本：其他所有情况
+                # Training samples: all other cases
                 train_samples.append(sample)
         
-        # 对训练样本进行排序：先按uncertainty降序，再按difficulty升序
+        # Sort training samples: first by uncertainty descending, then by difficulty ascending
         # train_samples.sort(key=lambda x: (-x.uncertainty, x.difficulty))
         train_samples.sort(key=lambda x: x.difficulty)
         
@@ -512,7 +436,7 @@ class RayPPOTrainer:
             AdvantageEstimator.REMAX,
             AdvantageEstimator.RLOO,
             AdvantageEstimator.REINFORCE_PLUS_PLUS_BASELINE,
-            AdvantageEstimator.TAPO,
+            AdvantageEstimator.RAAE,
         ]:
             self.use_critic = False
         else:
@@ -521,11 +445,11 @@ class RayPPOTrainer:
         self._validate_config()
         self._create_dataloader(train_dataset, val_dataset, collate_fn, train_sampler)
 
-        # 初始化best checkpoints追踪器
+        # Initialize best checkpoints tracker
         self.best_checkpoints = []  # [(global_step, metric_value), ...]
-        self.val_metric_key = self.config.trainer.get("val_metric_key", "val-core/all/reward/mean@1")  # 用于判断模型好坏的指标
-        self.val_metric_mode = self.config.trainer.get("val_metric_mode", "max")  # 'max'或'min'
-        self.last_val_metrics = None  # 添加这行初始化
+        self.val_metric_key = self.config.trainer.get("val_metric_key", "val-core/all/reward/mean@1")  # Metric for judging model quality
+        self.val_metric_mode = self.config.trainer.get("val_metric_mode", "max")  # 'max' or 'min'
+        self.last_val_metrics = None  # Add this line for initialization
 
         from verl.utils.tracking import Tracking
 
@@ -766,7 +690,7 @@ class RayPPOTrainer:
 
     def _log_val_metrics(self, val_metrics: Dict[str, Any]) -> None:
         """Log validation metrics"""
-        # val_metrics结构: 
+        # val_metrics structure: 
         # {
         #   True: {difficult_mode: {category: [metrics_dict, ...], ...}, ...},
         #   False: {category: [metrics_dict, ...], ...}
@@ -775,12 +699,12 @@ class RayPPOTrainer:
         
         for with_history, data_dict in val_metrics.items():
             if with_history:
-                # 当with_history为True时，需要处理difficult_mode的嵌套结构
+                # When with_history is True, need to handle nested structure of difficult_mode
                 all_with_history_scores = []
                 for difficult_mode, category_dict in data_dict.items():
                     all_difficult_mode_scores = []
                     for category, metrics_list in category_dict.items():
-                        # 统计该category下所有分数
+                        # Calculate scores for all categories
                         scores = [d["ndcg@k"] for d in metrics_list if "ndcg@k" in d]
                         if scores:
                             avg_score = np.mean(scores)
@@ -791,7 +715,7 @@ class RayPPOTrainer:
                             all_difficult_mode_scores.extend(scores)
                             all_with_history_scores.extend(scores)
                     
-                    # 统计该difficult_mode下的平均得分
+                    # Calculate average score for this difficult_mode
                     if all_difficult_mode_scores:
                         avg_difficult_mode_score = np.mean(all_difficult_mode_scores)
                         self.logger.log(
@@ -799,7 +723,7 @@ class RayPPOTrainer:
                             step=self.global_steps
                         )
                 
-                # 统计with_history=True分组下的总平均得分
+                # Calculate total average score for with_history=True group
                 if all_with_history_scores:
                     avg_with_history_score = np.mean(all_with_history_scores)
                     self.logger.log(
@@ -807,10 +731,10 @@ class RayPPOTrainer:
                         step=self.global_steps
                     )
             else:
-                # 当with_history为False时，直接按category处理（保持原有逻辑）
+                # When with_history is False, process directly by category (maintain original logic)
                 all_scores = []
                 for category, metrics_list in data_dict.items():
-                    # 统计该category下所有分数
+                    # Calculate scores for all categories
                     scores = [d["ndcg@k"] for d in metrics_list if "ndcg@k" in d]
                     if scores:
                         avg_score = np.mean(scores)
@@ -820,7 +744,7 @@ class RayPPOTrainer:
                         )
                         all_scores.extend(scores)
                 
-                # 统计with_history=False分组下的平均得分
+                # Calculate average score for with_history=False group
                 if all_scores:
                     avg_with_history_score = np.mean(all_scores)
                     self.logger.log(
@@ -832,7 +756,7 @@ class RayPPOTrainer:
         reward_tensor_lst = []
         sample_inputs, sample_outputs, sample_labels, sample_scores, sample_metrics = [], [], [], [], []
         reward_metrics_lst = defaultdict(list)
-        # 使用更灵活的数据结构
+        # Use more flexible data structure
         with_history_category_metrics = {}
         
         for batch_dict in self.val_dataloader:
@@ -878,16 +802,16 @@ class RayPPOTrainer:
             reward_metrics = result["reward_extra_info"]
             max_response_length = test_batch.batch["responses"].shape[-1]
             response_mask = test_batch.batch["attention_mask"][:, -max_response_length:].bool()
-            # 将无效位置设置为-inf,兼容tapo和grpo
+            # Set invalid positions to -inf, compatible with raae and grpo
             reward_tensor.masked_fill_(~response_mask, float('-inf'))
             reward_tensor_lst.append(reward_tensor)
             
-            # 取有效部分的最大值
+            # Take maximum value of valid parts
             scores = reward_tensor.max(-1).values.cpu().tolist()
 
             # Store scores
-            # if self.config.reward_model.reward_manager == "tapo":
-            #     # value为reward_metrics中的score
+            # if self.config.reward_model.reward_manager == "raae":
+            #     # value is score in reward_metrics
             #     scores = [reward_metrics["score"][i] for i in range(len(reward_metrics["score"]))]
             # else:
             #     scores = reward_tensor.sum(-1).cpu().tolist()
@@ -905,12 +829,12 @@ class RayPPOTrainer:
                     with_history = extra_info.get("with_history", False)
                     metrics_dict = {k: v[i] for k, v in reward_metrics.items()}
                     
-                    # 初始化数据结构
+                    # Initialize data structure
                     if with_history not in with_history_category_metrics:
                         with_history_category_metrics[with_history] = {}
                     
                     if with_history:
-                        # 当with_history为True时，进一步按difficult_mode分类
+                        # When with_history is True, further classify by difficult_mode
                         difficult_mode = extra_info.get("difficulty_mode", "unknown")
                         if difficult_mode not in with_history_category_metrics[with_history]:
                             with_history_category_metrics[with_history][difficult_mode] = {}
@@ -918,12 +842,12 @@ class RayPPOTrainer:
                             with_history_category_metrics[with_history][difficult_mode][category] = []
                         with_history_category_metrics[with_history][difficult_mode][category].append(metrics_dict)
                     else:
-                        # 当with_history为False时，直接按category分类
+                        # When with_history is False, classify directly by category
                         if category not in with_history_category_metrics[with_history]:
                             with_history_category_metrics[with_history][category] = []
                         with_history_category_metrics[with_history][category].append(metrics_dict)
         
-        # 日志输出
+        # Log output
         self._log_val_metrics(with_history_category_metrics)
         reward_metrics = [str(reward_dict) for reward_dict in reward_metrics]
         sample_metrics.extend(reward_metrics)
@@ -1012,44 +936,44 @@ class RayPPOTrainer:
 
 
     def _update_best_checkpoints(self, global_step, metric_value):
-        """更新最佳checkpoint列表"""
+        """Update best checkpoint list"""
         max_keep = self.config.trainer.get("max_actor_ckpt_to_keep", 1)
         
-        # 将当前checkpoint加入列表
+        # Add current checkpoint to list
         self.best_checkpoints.append((global_step, metric_value))
         
-        # 按指标值排序（考虑metric_mode）
+        # Sort by metric value (considering metric_mode)
         self.best_checkpoints.sort(key=lambda x: x[1], reverse=(self.val_metric_mode == "max"))
         
-        # 只保留最好的max_keep个
+        # Keep only the best max_keep ones
         self.best_checkpoints = self.best_checkpoints[:max_keep]
         
         return global_step in [x[0] for x in self.best_checkpoints]
 
     def _remove_old_checkpoint(self, global_step):
-        """删除不在最佳列表中的旧checkpoint"""
+        """Remove old checkpoints that are not in the best list"""
         checkpoint_dir = os.path.join(self.config.trainer.default_local_dir, f"global_step_{global_step}")
         if os.path.exists(checkpoint_dir):
             import shutil
             shutil.rmtree(checkpoint_dir)
-            print(f"已删除旧checkpoint: {checkpoint_dir}")
+            print(f"Removed old checkpoint: {checkpoint_dir}")
 
     def _save_checkpoint(self):
-        """只在validation性能提升时保存checkpoint"""
+        """Save checkpoint only when validation performance improves"""
         if not hasattr(self, 'last_val_metrics') or not self.last_val_metrics:
             return
         
         current_metric = self.last_val_metrics.get(self.val_metric_key)
         if current_metric is None:
-            print(f"警告: 未找到验证指标 {self.val_metric_key}")
+            print(f"Warning: Validation metric {self.val_metric_key} not found")
             return
         
-        # 判断是否需要保存当前checkpoint
+        # Determine whether to save current checkpoint
         should_save = self._update_best_checkpoints(self.global_steps, current_metric)
         
         if should_save:
-            print(f"发现更好的checkpoint，指标 {self.val_metric_key}: {current_metric}")
-            # 保存当前checkpoint
+            print(f"Found better checkpoint, metric {self.val_metric_key}: {current_metric}")
+            # Save current checkpoint
             local_global_step_folder = os.path.join(self.config.trainer.default_local_dir, f"global_step_{self.global_steps}")
             actor_local_path = os.path.join(local_global_step_folder, "actor")
             actor_remote_path = None if self.config.trainer.default_hdfs_dir is None else os.path.join(
@@ -1065,19 +989,19 @@ class RayPPOTrainer:
                 )
                 self.critic_wg.save_checkpoint(critic_local_path, critic_remote_path, self.global_steps)
             
-            # 保存dataloader状态
+            # Save dataloader state
             dataloader_local_path = os.path.join(local_global_step_folder, "data.pt")
             dataloader_state_dict = self.train_dataloader.state_dict()
             torch.save(dataloader_state_dict, dataloader_local_path)
             
-            # 更新latest checkpointed iteration
+            # Update latest checkpointed iteration
             local_latest_checkpointed_iteration = os.path.join(self.config.trainer.default_local_dir, "latest_checkpointed_iteration.txt")
             with open(local_latest_checkpointed_iteration, "w") as f:
                 f.write(str(self.global_steps))
             
-            print(f"已保存当前checkpoint到 {local_global_step_folder}")
+            print(f"Saved current checkpoint to {local_global_step_folder}")
         
-        # 清理不在最佳列表中的旧checkpoint
+        # Clean up old checkpoints not in the best list
         all_checkpoints = [d for d in os.listdir(self.config.trainer.default_local_dir) if d.startswith("global_step_")]
         for ckpt in all_checkpoints:
             step = int(ckpt.split("_")[-1])
@@ -1149,41 +1073,41 @@ class RayPPOTrainer:
 
     def _reorder_and_rebatch_samples(self, epoch_data: EpochCollectedData):
         """
-        根据reward和额外信息对epoch中的样本进行重新排序和分批
+        Reorder and rebatch samples in epoch based on reward and additional information
         """
-        # 确保curriculum_learning相关配置存在
+        # Ensure curriculum_learning related configuration exists
         assert hasattr(self.config.trainer, "curriculum_learning"), "Missing curriculum_learning config"
         assert self.config.trainer.curriculum_learning.enable, "Curriculum learning is not enabled"
         
-        # 如果是第一次调用，初始化curriculum_learning_manager
+        # If called for the first time, initialize curriculum_learning_manager
         if not hasattr(self, 'curriculum_learning_manager'):
             self.curriculum_learning_manager = CurriculumLearningManager(self.config)
         
-        # 处理样本
+        # Process samples
         train_samples, easy_indices = self.curriculum_learning_manager.process_samples(epoch_data)
         
         print(f"Curriculum Learning: {len(train_samples)} samples for training, "
               f"{len(easy_indices)} samples marked as easy")
         
-        # 从原始数据集中获取数据文件路径
-        # 检查original_data的格式是否符合要求
+        # Get data file path from original dataset
+        # Check if original_data format meets requirements
         first_sample = train_samples[0].original_data if train_samples else None
         # if first_sample is not None:
         #     print(f"Sample data type: {type(first_sample)}")
         #     print(f"Sample data keys: {first_sample.keys() if isinstance(first_sample, dict) else 'not a dict'}")
         
-        # 构建符合要求的数据
+        # Build data that meets requirements
         train_data = [sample.original_data for sample in train_samples]
         
-        # 创建新的数据集
+        # Create new dataset
         reordered_dataset = DataProtoDataset(
-            samples=train_data,  # 直接传入DataProtoItem列表
+            samples=train_data,  # Directly pass DataProtoItem list
             tokenizer=self.tokenizer,
             config=self.config.data,
             processor=self.processor
         )
         
-        # 记录课程学习的统计信息
+        # Record curriculum learning statistics
         curriculum_stats = {
             "curriculum/last_epoch_samples": len(epoch_data.samples),
             "curriculum/train_samples": len(train_samples),
@@ -1193,7 +1117,7 @@ class RayPPOTrainer:
         }
         print("Curriculum Learning Stats:", curriculum_stats)
         
-        # 保存easy样本的信息，用于后续可能的重新评估
+        # Save easy sample information for possible re-evaluation later
         self.curriculum_learning_manager.easy_samples = {
             idx: epoch_data.samples[idx] for idx in easy_indices
         }
@@ -1241,20 +1165,20 @@ class RayPPOTrainer:
             n_repeats = self.config.actor_rollout_ref.rollout.n
             epoch_data = EpochCollectedData.create_empty(n_repeats=n_repeats)
             
-            batch_idx_start = 0  # 追踪当前batch的起始索引
+            batch_idx_start = 0  # Track the starting index of current batch
             for batch_dict in self.train_dataloader:
                 # print(f"batch size: {batch_dict['input_ids'].shape[0]}")
-                # 先创建DataProto对象
-                # 判断是dict还是DataProto
+                # First create DataProto object
+                # Determine if it's dict or DataProto
                 if isinstance(batch_dict, dict):
                     batch: DataProto = DataProto.from_single_dict(batch_dict)
                 else:
                     batch = batch_dict
             
-                # 使用DataProto对象作为sample_data
+                # Use DataProto object as sample_data
                 epoch_data.append_batch(
                     batch_idx_start=batch_idx_start,
-                    sample_data=batch.copy(),  # 传入DataProto对象
+                    sample_data=batch.copy(),  # Pass DataProto object
                     is_original=True
                 )
                 
@@ -1345,11 +1269,11 @@ class RayPPOTrainer:
                         metrics.update(reduce_metrics(reward_metrics))
                         print(f"Reward metrics: {metrics}")
 
-                        # 更新该batch中每个样本的rewards和extra_infos
+                        # Update rewards and extra_infos for each sample in this batch
                         epoch_data.append_batch(
                             batch_idx_start=batch_idx_start,
                             sample_data=None,
-                            is_original=False,  # 标记这是生成后的数据
+                            is_original=False,  # Mark this as generated data
                             extra_infos=reward_extra_infos_dict
                         )
 
@@ -1439,15 +1363,15 @@ class RayPPOTrainer:
                             # print(batch.batch.keys())
                             inputs = self.tokenizer.batch_decode(batch.batch["prompts"], skip_special_tokens=True)
                             outputs = self.tokenizer.batch_decode(batch.batch["responses"], skip_special_tokens=True)
-                            # 获取有效的mask
+                            # Get valid mask
                             max_response_length = batch.batch["responses"].shape[-1]
                             response_mask = batch.batch["attention_mask"][:, -max_response_length:].bool()
                             
-                            # 将无效位置设置为-inf,兼容tapo和grpo
+                            # Set invalid positions to -inf, compatible with raae and grpo
                             scores_tensor = batch.batch["token_level_scores"].clone()
                             scores_tensor.masked_fill_(~response_mask, float('-inf'))
                             
-                            # 取有效部分的最大值
+                            # Take maximum value of valid parts
                             scores = scores_tensor.max(-1).values.cpu().tolist()
                             self._dump_generations(
                                 inputs=inputs,
@@ -1461,10 +1385,10 @@ class RayPPOTrainer:
                     if self.val_reward_fn is not None and self.config.trainer.test_freq > 0 and (is_last_step or self.global_steps % self.config.trainer.test_freq == 0):
                         with _timer("testing", timing_raw):
                             val_metrics: dict = self._validate()
-                            self.last_val_metrics = val_metrics  # 这里首次赋值
+                            self.last_val_metrics = val_metrics  # First assignment here
                         metrics.update(val_metrics)
 
-                    # 在验证后尝试保存checkpoint
+                    # Try to save checkpoint after validation
                     if self.config.trainer.save_freq > 0 and (is_last_step or self.global_steps % self.config.trainer.save_freq == 0):
                         with _timer("save_checkpoint", timing_raw):
                             self._save_checkpoint()
@@ -1496,17 +1420,17 @@ class RayPPOTrainer:
                 self.global_steps += 1
                 batch_idx_start += batch_dict["input_ids"].shape[0]
             
-            # epoch结束后，重新排序和分批样本
-            if epoch < self.config.trainer.total_epochs - 1 and self.config.trainer.curriculum_learning.enable:  # 不是最后一个epoch
+            # After epoch ends, reorder and rebatch samples
+            if epoch < self.config.trainer.total_epochs - 1 and self.config.trainer.curriculum_learning.enable:  # Not the last epoch
                 print(f"Epoch {epoch} finished. Reordering and rebatching samples...")
                 
-                # 验证收集的数据
+                # Validate collected data
                 epoch_data.validate_data()
                 
-                # 使用整合后的数据结构调用重排序函数
+                # Use integrated data structure to call reordering function
                 reordered_dataset = self._reorder_and_rebatch_samples(epoch_data)
                 
-                # 重新创建dataloader
+                # Recreate dataloader
                 from verl.utils.dataset.rl_dataset import collate_fn as default_collate_fn
                 collate_fn = default_collate_fn
                 if len(reordered_dataset) >= self.config.data.train_batch_size: 
@@ -1516,7 +1440,7 @@ class RayPPOTrainer:
                         num_workers=self.config.data.get("dataloader_num_workers", 8),
                         drop_last=True,
                         collate_fn=collate_fn,
-                        shuffle=False,  # 已经重新排序了，不需要再shuffle
+                        shuffle=False,  # Already reordered, no need to shuffle again
                     )
                     print(f"New dataloader created with {len(self.train_dataloader)} batches")
                 else:
@@ -1524,9 +1448,9 @@ class RayPPOTrainer:
                     from verl.utils.dataset.rl_dataset import collate_fn as default_collate_fn
                     collate_fn = default_collate_fn
                     
-                    # 使用原始数据集重新创建dataloader
+                    # Use original dataset to recreate dataloader
                     self.train_dataloader = StatefulDataLoader(
-                        dataset=self.train_dataset,  # 使用原始训练数据集
+                        dataset=self.train_dataset,  # Use original training dataset
                         batch_size=self.config.data.get("gen_batch_size", self.config.data.train_batch_size),
                         num_workers=self.config.data.get("dataloader_num_workers", 8),
                         drop_last=True,
