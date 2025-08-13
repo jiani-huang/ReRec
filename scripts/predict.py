@@ -209,7 +209,7 @@ def predict_with_vllm(
 
 def main():
     parser = argparse.ArgumentParser(description="Run inference with vLLM")
-    parser.add_argument("--model_path", type=str, default="/home/hjn/models/ReQRec-book", help="Path to the model")
+    parser.add_argument("--model_path", type=str, default="models/ReQRec-book", help="Path to the model")
     parser.add_argument("--data_path", type=str, default="data/movie_test_w_and_wo_history.parquet", help="Path to the dataset")
     parser.add_argument("--output_path", type=str, default="predictions/ReQRec-book_movie_predictions.json", help="Path to the final output file")
     parser.add_argument("--batch_dir", type=str, default="predictions/batches", help="Directory to save batch files")
