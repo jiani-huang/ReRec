@@ -165,7 +165,7 @@ class LLMEngine(LLMEngine):
         self.log_stats = log_stats
 
         # self.model = model # should not store the model, it should be deleted
-        # TODO(shengguangming): maybe we can choose init here or from arguments
+        # TODO: maybe we can choose init here or from arguments
         if not self.model_config.skip_tokenizer_init:
             self.tokenizer = self._init_tokenizer(tokenizer)
             self.detokenizer = Detokenizer(self.tokenizer)

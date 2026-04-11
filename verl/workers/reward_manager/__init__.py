@@ -12,6 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from .naive import NaiveRewardManagerr
+from .naive import NaiveRewardManager
 from .raae import RAAERewardManager
-__all__ = ["BatchRewardManager", "DAPORewardManager", "NaiveRewardManager", "PrimeRewardManager", "RAAERewardManager"]
+__all__ = ["NaiveRewardManager", "RAAERewardManager"]

@@ -147,7 +147,7 @@ class MegatronLoader(BaseModelLoader):
             raise ValueError(f"Model loader extra config is not supported for load format {load_config.load_format}")
 
     def _get_weights_iterator(actor_model: Union[PreTrainedModel, Dict]):
-        # NOTE(shengguangming) Load the weights from the actor model
+        # NOTE: Load the weights from the actor model
         pass
         # if isinstance(actor_model, nn.Module):
         #     load_weights(actor_weights=dict(actor_model.named_parameters(remove_duplicate=False)), vllm_model=model)
@@ -185,7 +185,7 @@ class MegatronLoader(BaseModelLoader):
                 if hasattr(module, "process_weights_after_loading"):
                     module.process_weights_after_loading()
         # NOTE(sgm) Some weights are point to gpu, but still need this.
-        model = model.cuda()  # NOTE (zhangchi.usc1992) We need this for vllm to profile memory usage
+        model = model.cuda()  # NOTE We need this for vllm to profile memory usage
         return model.eval()
 
 
@@ -230,7 +230,7 @@ class HFLoader(BaseModelLoader):
                 if hasattr(module, "process_weights_after_loading"):
                     module.process_weights_after_loading()
         # NOTE(sgm) Some weights are point to gpu, but still need this.
-        model = model.cuda()  # NOTE (zhangchi.usc1992) We need this for vllm to profile memory usage
+        model = model.cuda()  # NOTE We need this for vllm to profile memory usage
         return model.eval()
 
 
@@ -243,7 +243,7 @@ class DTensorLoader(BaseModelLoader):
             raise ValueError(f"Model loader extra config is not supported for load format {load_config.load_format}")
 
     def _get_weights_iterator(actor_model: Union[PreTrainedModel, Dict]):
-        # NOTE(shengguangming) Load the weights from the actor model
+        # NOTE: Load the weights from the actor model
         pass
         # if isinstance(actor_model, nn.Module):
         #     load_weights(actor_weights=dict(actor_model.named_parameters(remove_duplicate=False)), vllm_model=model)
@@ -281,7 +281,7 @@ class DTensorLoader(BaseModelLoader):
                 if hasattr(module, "process_weights_after_loading"):
                     module.process_weights_after_loading()
         # NOTE(sgm) Some weights are point to gpu, but still need this.
-        model = model.cuda()  # NOTE (zhangchi.usc1992) We need this for vllm to profile memory usage
+        model = model.cuda()  # NOTE We need this for vllm to profile memory usage
         return model.eval()
 
 

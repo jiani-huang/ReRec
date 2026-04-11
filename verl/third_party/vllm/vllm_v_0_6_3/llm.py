@@ -159,7 +159,7 @@ class LLM(LLM):
         outputs = super()._run_engine(use_tqdm=use_tqdm)
         return self._post_process_outputs(outputs)
 
-    # # NOTE(shengguangming): add for verl
+    # # NOTE: add for verl
     # # TODO(sgm): we can optimize it by making the dataloader yield List[int] without padding.
     # def _pre_process_inputs(self, prompt_token_ids: torch.Tensor) -> List[int]:
     #     # remove the left padding in the prompt token_id
@@ -168,7 +168,7 @@ class LLM(LLM):
     #     token_ids = prompt_token_ids[non_pad_index:].tolist()
     #     return token_ids
 
-    # NOTE(shengguangming): add for verl
+    # NOTE: add for verl
     def _post_process_outputs(self, request_outputs: List[RequestOutput]) -> Tuple[torch.Tensor, torch.Tensor]:
         output_token_ids = []
         logprobs = []
@@ -176,7 +176,7 @@ class LLM(LLM):
             outputs = request_output.outputs
             for output in outputs:  # List[CompletionOutput], usually len == 1
                 output_token_ids.append(torch.tensor(output.token_ids))
-                # TODO(shengguangming): can be optimzied by rewrite the Sampler._get_logprobs() logits
+                # TODO: can be optimzied by rewrite the Sampler._get_logprobs() logits
                 logprobs_dicts = output.logprobs
                 if logprobs_dicts is not None:
                     logprob = []

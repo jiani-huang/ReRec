@@ -279,7 +279,7 @@ from verl.protocol import DataProtoItem
 
 class DataProtoDataset(Dataset):
     """
-    处理DataProtoItem类型数据的Dataset类
+    Dataset class for handling DataProtoItem-typed samples.
     """
     def __init__(
         self,
@@ -292,8 +292,8 @@ class DataProtoDataset(Dataset):
         self.tokenizer = tokenizer
         self.processor = processor
         self.config = config
-        
-        # 从config中获取必要的配置
+
+        # Read required config fields
         self.prompt_key = config.get("prompt_key", "prompt")
         self.max_prompt_length = config.get("max_prompt_length", 1024)
         self.return_raw_chat = config.get("return_raw_chat", False)
@@ -306,35 +306,35 @@ class DataProtoDataset(Dataset):
 
     def __getitem__(self, idx):
         """
-        处理单个DataProtoItem,返回符合训练要求的格式
+        Process a single DataProtoItem and return a training-ready dict.
         """
         sample = self.samples[idx]
-        
-        # 从DataProtoItem中提取数据
+
+        # Extract tensor and non-tensor data from DataProtoItem
         batch_data = sample.batch
         non_tensor_data = sample.non_tensor_batch
-        
-        # 构建返回字典
+
+        # Build output dict
         row_dict = {}
-        
-        # 复制必要的tensor数据
+
+        # Copy tensor fields
         for key in batch_data.keys():
             row_dict[key] = batch_data[key]
-        
-        # 复制必要的非tensor数据
+
+        # Copy non-tensor fields
         for key in non_tensor_data.keys():
             row_dict[key] = non_tensor_data[key]
-        
-        # 处理多模态数据(如果存在)
+
+        # Handle multimodal data if present
         if "multi_modal_data" in non_tensor_data:
             row_dict["multi_modal_data"] = non_tensor_data["multi_modal_data"]
         if "multi_modal_inputs" in non_tensor_data:
             row_dict["multi_modal_inputs"] = non_tensor_data["multi_modal_inputs"]
-        
-        # 添加其他必要的字段
+
+        # Ensure required fields exist
         if "index" not in row_dict:
             row_dict["index"] = idx
         if "tools_kwargs" not in row_dict:
             row_dict["tools_kwargs"] = {}
-            
-        return row_dict 
+
+        return row_dict

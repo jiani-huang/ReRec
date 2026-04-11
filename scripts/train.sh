@@ -7,8 +7,9 @@ MODEL_PATH="models/Qwen2.5-3B-Instruct"
 PROJECT_NAME="ReRecec"
 EXPERIMENT_NAME="basemodel-setting-domain"
 
-export WANDB_API_KEY='your_wandb_api_key'
-export WANDB_ENTITY='your_wandb_entity'
+# Set your W&B credentials before running:
+# export WANDB_API_KEY='<your_wandb_api_key>'
+# export WANDB_ENTITY='<your_wandb_entity>'
 
 
 python3 -m verl.trainer.main_ppo \
@@ -64,7 +65,6 @@ python3 -m verl.trainer.main_ppo \
     trainer.val_metric_mode="max" \
     trainer.rollout_data_dir=logs/$EXPERIMENT_NAME \
     trainer.validation_data_dir=logs/$EXPERIMENT_NAME \
-    trainer.resume_mode=auto \
     trainer.resume_mode=auto \
     trainer.resume_from_path="" \
     trainer.curriculum_learning.enable=True \

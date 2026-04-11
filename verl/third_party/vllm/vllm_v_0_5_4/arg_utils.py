@@ -146,7 +146,7 @@ class EngineArgs:
     def add_cli_args(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         """Shared CLI arguments for vLLM engine."""
         # Model arguments
-        # TODO(shengguangming): delete the unused args
+        # TODO: delete the unused args
         parser.add_argument("--model", type=str, default="facebook/opt-125m", help="name or path of the huggingface model to use")
         parser.add_argument(
             "--tokenizer",

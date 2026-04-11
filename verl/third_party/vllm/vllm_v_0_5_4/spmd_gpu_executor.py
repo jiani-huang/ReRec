@@ -107,7 +107,7 @@ class SPMDGPUExecutor(ExecutorBase):
             model_runner_cls=None,  # use the default one
         )
 
-        # NOTE(shengguangming): torch.distributed.init_process_group will be called inside the init_model()
+        # NOTE: torch.distributed.init_process_group will be called inside the init_model()
         self.worker.init_device()
         self.worker.load_model()
 
@@ -124,7 +124,7 @@ class SPMDGPUExecutor(ExecutorBase):
         # Get the maximum number of blocks that can be allocated on GPU and CPU.
         num_blocks = self.worker.determine_num_available_blocks()
 
-        # NOTE(shengguangming): Now we don't use a shared centralized controler but each process will
+        # NOTE: Now we don't use a shared centralized controler but each process will
         # have its own scheduler
         num_gpu_blocks = num_blocks[0]
         num_cpu_blocks = num_blocks[1]

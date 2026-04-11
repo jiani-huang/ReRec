@@ -666,7 +666,7 @@ def default_tp_concat_fn(layer_name_mapping, name, train_params, infer_params, m
     train_params: training parameters
     infer_params (Iterable[torch.Tensor]): a iterator towards list of parameters all-gathered from micro_dp_group
     model_config: huggingface model_config
-    TODO(zhangchi.usc1992): currently, the implementation is adhoc. We can move this function to the model
+    TODO: currently, the implementation is adhoc. We can move this function to the model
     definition so that it is model-agnostic. If the model doesn't implement this function,
     we can throw an error to force user disable TP HybridEngine.
     """

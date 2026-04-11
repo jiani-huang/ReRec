@@ -13,7 +13,7 @@
 # limitations under the License.
 """
 A lightweight one-file FSDP SFT Trainer
-TODO(zhangchi.usc1992)
+TODO
 - Add calculation of mfu
 - Add validation
 """
@@ -169,7 +169,7 @@ class FSDPSFTTrainer:
         )
 
     def _build_model_optimizer(self):
-        # TODO (zhangchi.usc1992):
+        # TODO:
         # 1. support pretrain from random weights
         # 2. support init directly from sharded weights
         local_model_path = copy_to_local(src=self.config.model.partial_pretrain, verbose=True)
@@ -465,7 +465,7 @@ class FSDPSFTTrainer:
         self.total_training_steps = total_training_steps
         print(f"Total training steps: {self.total_training_steps}")
 
-        # TODO (zhangchi.usc1992) add back checkpoint manager.
+        # TODO add back checkpoint manager.
         # Currently, it blocks when uploading to hdfs. So very slow.
 
         for epoch in range(self.config.trainer.total_epochs):

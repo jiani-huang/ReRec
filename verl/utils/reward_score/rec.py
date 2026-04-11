@@ -14,7 +14,6 @@
 
 import re
 import numpy as np
-from sklearn.metrics import precision_score, recall_score
 from typing import Dict, List
 import requests
 from requests.adapters import HTTPAdapter
@@ -133,28 +132,28 @@ def recommendation_reward(solution_str, ground_truth, metrics='ndcg@k', k=1):
         recommendation = recommendation.split(';')
 
     metric_scores = calculate_recommendation_metrics(recommendation, ground_truth, k=k)
-    metric_scores['recommendation'] = metric_scores[metrics]
 
     if metrics not in metric_scores:
         raise NotImplementedError(f"Metric '{metrics}' not implemented")
-        
+
+    metric_scores['recommendation'] = metric_scores[metrics]
     return metric_scores['recommendation'], metric_scores
 
 
 def compute_qas_score(solution_str: str, ground_truth: str) -> float:
-    # 配置重试策略
+    # Configure retry strategy
     retry_strategy = Retry(
-        total=5,  # 最大重试次数
-        backoff_factor=0.5,  # 重试间隔
-        status_forcelist=[500, 502, 503, 504]  # 需要重试的HTTP状态码
+        total=5,  # max retries
+        backoff_factor=0.5,  # retry interval
+        status_forcelist=[500, 502, 503, 504]  # HTTP status codes to retry
     )
-    
-    # 创建session并配置重试策略
+
+    # Create session with retry strategy
     session = requests.Session()
     adapter = HTTPAdapter(max_retries=retry_strategy)
     session.mount("http://", adapter)
     session.mount("https://", adapter)
-    
+
     try:
         response = session.post(
             "http://localhost:8000/compute_qas",
@@ -162,9 +161,9 @@ def compute_qas_score(solution_str: str, ground_truth: str) -> float:
                 "solution_str": solution_str,
                 "ground_truth": ground_truth
             },
-            timeout=(5, 10)  # (连接超时, 读取超时)
+            timeout=(5, 10)  # (connect timeout, read timeout)
         )
-        
+
         if response.status_code == 200:
             return response.json()["qas_score"]
         else:
@@ -175,22 +174,22 @@ def compute_qas_score(solution_str: str, ground_truth: str) -> float:
         return 0
     finally:
         session.close()
-    
+
 
 def compute_ias_score(solution_str: str, ground_truth: str) -> float:
-    # 配置重试策略
+    # Configure retry strategy
     retry_strategy = Retry(
-        total=5,  # 最大重试次数
-        backoff_factor=0.5,  # 重试间隔
-        status_forcelist=[500, 502, 503, 504]  # 需要重试的HTTP状态码
+        total=5,  # max retries
+        backoff_factor=0.5,  # retry interval
+        status_forcelist=[500, 502, 503, 504]  # HTTP status codes to retry
     )
-    
-    # 创建session并配置重试策略
+
+    # Create session with retry strategy
     session = requests.Session()
     adapter = HTTPAdapter(max_retries=retry_strategy)
     session.mount("http://", adapter)
     session.mount("https://", adapter)
-    
+
     try:
         response = session.post(
             "http://localhost:9000/compute_ias",
@@ -198,9 +197,9 @@ def compute_ias_score(solution_str: str, ground_truth: str) -> float:
                 "solution_str": solution_str,
                 "ground_truth": ground_truth
             },
-            timeout=(5, 10)  # (连接超时, 读取超时)
+            timeout=(5, 10)  # (connect timeout, read timeout)
         )
-        
+
         if response.status_code == 200:
             return response.json()["ias_score"]
         else:
@@ -215,22 +214,17 @@ def compute_ias_score(solution_str: str, ground_truth: str) -> float:
 def compute_score(solution_str: str, ground_truth: str, score_type=['recommendation'], k=1) -> Dict[str, float]:
     reward_weight = {
         'format': 0.1,
-        'tool': 0.0,
         'recommendation': 1.0,
-        'think_length': 0.1,
-        'diversity': 0.1,
         'qas': 0.01,
         'ias': 0.01
     }
-        
+
     solution_str = re.sub(r"\s*(<|>|/)\s*", r"\1", solution_str)  # handle qwen2.5vl-32b format
-    
+
     reward_dict = {}
     reward_dict['format'] = format_reward(solution_str)
 
-
     reward_dict['recommendation'], all_recommendation_metrics = recommendation_reward(solution_str, ground_truth, k=k)
-    reward_dict['diversity'] = diversity_reward(solution_str, ground_truth)
     if 'qas' in score_type:
         reward_dict['qas'] = compute_qas_score(solution_str, ground_truth)
     if 'ias' in score_type:
@@ -239,9 +233,9 @@ def compute_score(solution_str: str, ground_truth: str, score_type=['recommendat
     reward_dict.update(all_recommendation_metrics)
 
     overall = 0.0
-    for k,v in reward_weight.items():
-        if k in score_type:
-            overall += v * reward_dict[k]
+    for reward_key, weight in reward_weight.items():
+        if reward_key in score_type:
+            overall += weight * reward_dict[reward_key]
     
     reward_dict['score'] = overall
     return reward_dict

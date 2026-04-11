@@ -424,7 +424,7 @@ class MegatronVLLMShardingManager(BaseShardingManager):
         infer_params (Iterable[torch.Tensor]): a iterator towards list of parameters all-gathered
           from train tp group (vllm 0.8.2) or micro-dp group (vllm <= 0.6.3)
         model_config: huggingface model_config
-        TODO(zhangchi.usc1992): currently, the implementation is adhoc. We can move this function to the model
+        TODO: currently, the implementation is adhoc. We can move this function to the model
         definition so that it is model-agnostic. If the model doesn't implement this function,
         we can throw an error to force user disable TP HybridEngine.
         """
@@ -482,7 +482,7 @@ class MegatronVLLMShardingManager(BaseShardingManager):
         For each param, if it is a tp-splited param, we all-gather from train tp group
         """
         # here the params are in train tp format. we iterate params and all-gather
-        # TODO(zhangchi.usc1992) We can consider copy non-tp weight to another infer buffer.
+        # TODO We can consider copy non-tp weight to another infer buffer.
         # In this way, all the params in the original memory_buffers and can be offload.
         all_gather_group = self.train_tp_group
         all_gather_group_size = torch.distributed.get_world_size(group=all_gather_group)

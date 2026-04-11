@@ -69,13 +69,13 @@ def compute_qas(G, recommended_item, target_items, epsilon=0.01):
             items = {items}
         
         if mode == 'recommendation':
-            # 推荐模式：返回所有属性
+            # Recommendation mode: return all attributes of the recommended item
             attributes = set()
             for item in items:
                 attributes.update(G.neighbors(item))
             return attributes
         else:  # mode == 'target'
-            # 目标模式：返回共享属性
+            # Target mode: return shared attributes across all target items
             shared_attributes = None
             for item in items:
                 if item not in G.nodes:
@@ -119,17 +119,18 @@ def compute_qas(G, recommended_item, target_items, epsilon=0.01):
 
 def compute_qas_score(G, solution_str: str, ground_truth: str) -> float:
     """
-    计算推荐答案与目标答案之间的 Query Alignment Score (QAS)
-    
+    Compute the Query Alignment Score (QAS) between a recommended answer and ground truth.
+
     Args:
-        solution_str (str): 包含推荐电影的答案字符串
-        ground_truth (str): 包含目标电影的字符串，以分号分隔
-        
+        G: Item-attribute bipartite graph.
+        solution_str (str): Model output string containing the recommended item.
+        ground_truth (str): Semicolon-separated ground truth item string.
+
     Returns:
-        float: 平均 QAS 值
+        float: QAS score.
     """
-    
-    # 提取推荐电影和目标电影
+
+    # Extract recommended item and target item
     recommendation = extract_recommendation(solution_str)
 
     if recommendation is None:
@@ -141,12 +142,10 @@ def compute_qas_score(G, solution_str: str, ground_truth: str) -> float:
     # print(f"recommended_item: {recommended_item}, target_item: {target_item}")
     
     # 计算每个推荐电影的QAS并取平均值
-    
-    qas = compute_qas(G, recommended_item, target_item)
-    
 
-    
-    # 如果没有有效的QAS分数，返回0
+    qas = compute_qas(G, recommended_item, target_item)
+
+    # If no valid QAS score, return 0
     if not qas or qas == -1:
         return 0
         
@@ -162,7 +161,7 @@ class QASResponse(BaseModel):
 
 @app.post("/compute_qas", response_model=QASResponse)
 async def compute_qas_api(request: QASRequest):
-    """计算QAS分数的API端点"""
+    """API endpoint for computing QAS score."""
     if _G is None:
         raise HTTPException(status_code=500, detail="Graph not loaded")
     
@@ -173,7 +172,7 @@ async def compute_qas_api(request: QASRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 if __name__ == "__main__":
-    # 添加命令行参数解析
+    # Parse command-line arguments
     parser = argparse.ArgumentParser(description="QAS Service")
     parser.add_argument(
         "--dataset", 
@@ -197,7 +196,7 @@ if __name__ == "__main__":
     
     args = parser.parse_args()
     
-    # 设置全局数据集类型
+    # Set global dataset type
     _dataset_type = args.dataset
     
     print(f"Starting QAS service with dataset: {_dataset_type}")
